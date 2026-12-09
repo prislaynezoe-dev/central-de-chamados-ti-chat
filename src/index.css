@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-fundo text-tinta antialiased dark:bg-slate-900 dark:text-slate-100; font-size: 17px; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-fundo dark:ring-brand-400 dark:ring-offset-slate-900; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .cartao { @apply rounded-3xl bg-white shadow-suave dark:bg-slate-800 dark:shadow-none dark:ring-1 dark:ring-slate-700; }
+  .texto-suave { @apply text-gray-600 dark:text-slate-300; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-primario { @apply btn bg-brand-600 text-white hover:bg-brand-700 active:scale-[0.98] dark:bg-brand-400 dark:text-slate-900 dark:hover:bg-brand-300; }
+  .btn-secundario { @apply btn border-[1.5px] border-slate-300 bg-white text-tinta hover:border-slate-400 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700; }
+  .btn-fantasma { @apply btn px-3 text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800; }
+  .campo { @apply w-full rounded-xl border-[1.5px] border-slate-300 bg-white px-4 py-3 text-base text-tinta placeholder:text-gray-500 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400; }
+  .rotulo { @apply mb-2 block font-semibold; }
+  .aviso-erro { @apply rounded-xl bg-amber-50 px-4 py-3 text-[15px] text-amber-900 dark:bg-amber-900/30 dark:text-amber-100; }
+  .link { @apply font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300; }
+}

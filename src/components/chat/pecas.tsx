@@ -1,0 +1,120 @@
+import { FileText, Hash, Megaphone } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { chatApi } from '../../lib/chat/api-chat';
+import type { ConversaChat, MensagemChat } from '../../lib/chat/tipos';
+
+const CORES = [
+  'bg-cyan-100 text-cyan-900', 'bg-amber-100 text-amber-900', 'bg-violet-100 text-violet-900', 'bg-emerald-100 text-emerald-900',
+  'bg-rose-100 text-rose-900', 'bg-sky-100 text-sky-900', 'bg-lime-100 text-lime-900', 'bg-orange-100 text-orange-900',
+];
+
+export function iniciais(nome: string) {
+  const p = nome.replace(/\(.*\)/, '').trim().split(/\s+/);
+  return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
+}
+
+export function Avatar({ id, nome, online, tamanho = 'md' }: { id: string; nome: string; online?: boolean; tamanho?: 'sm' | 'md' }) {
+  const h = [...id].reduce((t, c) => t + c.charCodeAt(0), 0);
+  const dim = tamanho === 'sm' ? 'h-8 w-8 text-[12px]' : 'h-11 w-11 text-[15px]';
+  return (
+    <span className="relative inline-flex shrink-0">
+      <span className={`flex items-center justify-center rounded-full font-semibold ${dim} ${CORES[h % CORES.length]}`} aria-hidden>
+        {iniciais(nome)}
+      </span>
+      {online !== undefined && (
+        <span
+          className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${online ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+          title={online ? 'Online agora' : 'Offline'}
+        />
+      )}
+    </span>
+  );
+}
+
+export function IconeCanal({ c }: { c: ConversaChat }) {
+  const I = c.somente_leitura ? Megaphone : Hash;
+  return (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300" aria-hidden>
+      <I className="h-5 w-5" />
+    </span>
+  );
+}
+
+/** Texto com links clicáveis. O React já escapa todo o conteúdo (sem HTML = sem XSS);
+ *  só viram link endereços que começam com http:// ou https:// */
+export function TextoComLinks({ texto }: { texto: string }) {
+  const partes = texto.split(/(https?:\/\/[^\s<>"']+)/g);
+  return (
+    <>
+      {partes.map((p, i) =>
+        /^https?:\/\//.test(p) ? (
+          <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow" className="break-all underline underline-offset-2">
+            {p}
+          </a>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+export function tamanhoArquivo(b: number | null) {
+  if (!b) return '';
+  return b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+export function Anexo({ m, minha }: { m: MensagemChat; minha: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (m.anexo_path) chatApi.urlAnexo(m.anexo_path).then(setUrl).catch(() => setUrl(null));
+  }, [m.anexo_path]);
+  if (!m.anexo_path) return null;
+  if (m.anexo_tipo?.startsWith('image/')) {
+    return (
+      <a href={url ?? undefined} target="_blank" rel="noopener noreferrer" className="mb-1 block overflow-hidden rounded-xl">
+        {url ? (
+          <img src={url} alt={m.anexo_nome ?? 'Imagem enviada'} className="max-h-64 w-auto max-w-full object-contain" loading="lazy" />
+        ) : (
+          <span className="block h-40 w-56 animate-pulse bg-slate-200 dark:bg-slate-700" />
+        )}
+      </a>
+    );
+  }
+  return (
+    <a
+      href={url ?? undefined}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`mb-1 flex items-center gap-3 rounded-xl px-3 py-2 ${minha ? 'bg-white/15' : 'bg-slate-100 dark:bg-slate-700'}`}
+    >
+      <FileText className="h-6 w-6 shrink-0" aria-hidden />
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{m.anexo_nome}</span>
+        <span className="block text-[13px] opacity-80">PDF · {tamanhoArquivo(m.anexo_tamanho)}</span>
+      </span>
+    </a>
+  );
+}
+
+export function horaCurta(iso: string) {
+  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function rotuloDia(iso: string) {
+  const d = new Date(iso);
+  const hoje = new Date();
+  const ontem = new Date(Date.now() - 86400_000);
+  if (d.toDateString() === hoje.toDateString()) return 'Hoje';
+  if (d.toDateString() === ontem.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+}
+
+export function quandoNaLista(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const hoje = new Date();
+  if (d.toDateString() === hoje.toDateString()) return horaCurta(iso);
+  if (d.toDateString() === new Date(Date.now() - 86400_000).toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}

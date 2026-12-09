@@ -1,0 +1,254 @@
+import { idSessaoDemo } from '../api-demo';
+import { SETORES, USUARIOS } from '../demo-dados';
+import type { ChatApi, ConversaChat, MensagemChat, TipoCanal } from './tipos';
+import { validarAnexo } from './tipos';
+
+/* MODO DEMONSTRAÇÃO do chat: guarda tudo no navegador e usa BroadcastChannel
+   para as mensagens chegarem "em tempo real" entre abas abertas. */
+
+interface Canal { id: number; nome: string; descricao: string; tipo: TipoCanal; setor_id: number | null; somente_leitura: boolean; chave_direto: string | null; ordem: number; criado_por: string | null; ultima_mensagem_em: string }
+interface Membro { canal_id: number; usuario_id: string; ultima_leitura: string; silenciado: boolean }
+interface Banco { canais: Canal[]; membros: Membro[]; mensagens: MensagemChat[]; anexos: Record<string, string>; ids: number }
+
+const CHAVE = 'central-chamados-chat-v1';
+const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('central-chamados-chat') : null;
+const ouvintes = new Set<(m: MensagemChat, t: 'INSERT' | 'UPDATE') => void>();
+bc?.addEventListener('message', (e) => {
+  if (e.data?.tipo === 'msg') ouvintes.forEach((f) => f(e.data.m, e.data.t));
+});
+const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+const minAtras = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const setorDe = (uid: string) => USUARIOS.find((u) => u.id === uid)?.setor_id ?? null;
+const ehDiretoriaOuAdmin = (uid: string) =>
+  USUARIOS.find((u) => u.id === uid)?.perfil === 'admin' || SETORES.find((s) => s.id === setorDe(uid))?.nome === 'Diretoria';
+
+function novoBanco(): Banco {
+  const b: Banco = { canais: [], membros: [], mensagens: [], anexos: {}, ids: 1 };
+  const geral = [
+    ['avisos', 'Comunicados oficiais da empresa. Só a Diretoria publica aqui.', true],
+    ['geral', 'Assuntos de trabalho que interessam a todos.', false],
+    ['social', 'Aniversários, cafés e conversas leves.', false],
+  ] as const;
+  geral.forEach(([nome, descricao, ro], i) => b.canais.push({ id: b.ids++, nome, descricao, tipo: 'geral', setor_id: null, somente_leitura: ro, chave_direto: null, ordem: i + 1, criado_por: null, ultima_mensagem_em: minAtras(3000) }));
+  const slug: Record<string, string> = { 'Pessoal/DP': 'dp', 'Contábil': 'contabil', 'T.I.': 'ti' };
+  for (const s of SETORES) {
+    b.canais.push({ id: b.ids++, nome: slug[s.nome] ?? s.nome.toLowerCase(), descricao: `Canal do setor ${s.nome}.`, tipo: 'setor', setor_id: s.id, somente_leitura: false, chave_direto: null, ordem: 10 + s.id, criado_por: null, ultima_mensagem_em: minAtras(3000) });
+  }
+  for (const u of USUARIOS) {
+    for (const c of b.canais) {
+      if (c.tipo === 'geral' || c.setor_id === u.setor_id) b.membros.push({ canal_id: c.id, usuario_id: u.id, ultima_leitura: minAtras(120), silenciado: false });
+    }
+  }
+  const canal = (nome: string) => b.canais.find((c) => c.nome === nome && c.tipo !== 'direto')!.id;
+  const msg = (canal_id: number, autor_id: string, texto: string, min: number) => {
+    b.mensagens.push({ id: b.ids++, canal_id, autor_id, texto, anexo_path: null, anexo_nome: null, anexo_tipo: null, anexo_tamanho: null, removida: false, criada_em: minAtras(min) });
+  };
+  const dm = (a: string, c: string) => {
+    const id = b.ids++;
+    b.canais.push({ id, nome: 'Conversa direta', descricao: '', tipo: 'direto', setor_id: null, somente_leitura: false, chave_direto: [a, c].sort().join(':'), ordem: 100, criado_por: a, ultima_mensagem_em: minAtras(0) });
+    b.membros.push({ canal_id: id, usuario_id: a, ultima_leitura: minAtras(120), silenciado: false }, { canal_id: id, usuario_id: c, ultima_leitura: minAtras(120), silenciado: false });
+    return id;
+  };
+  msg(canal('avisos'), 'u-helena', 'Bom dia, pessoal! Lembrete: o prazo da DCTFWeb deste mês vence dia 15. Quem tiver pendência de cliente, avise o seu coordenador até quarta.', 1500);
+  msg(canal('avisos'), 'u-helena', 'Na sexta-feira o escritório fecha às 16h por causa da confraternização de fim de ano. 🎄', 300);
+  msg(canal('geral'), 'u-rafael', 'Pessoal, a partir de hoje os pedidos para a T.I. são pela Central de Ajuda (aba ao lado). Fica tudo registrado e ninguém se perde no WhatsApp. 🙂', 1460);
+  msg(canal('geral'), 'u-ana', 'Alguém sabe se o certificado do cliente Padaria Boa Vista já foi renovado?', 200);
+  msg(canal('geral'), 'u-mariana', 'Foi sim, Ana! Renovamos semana passada. Está na pasta do cliente.', 190);
+  msg(canal('social'), 'u-patricia', 'Hoje é aniversário do João do Contábil! 🎂 Bolo na copa às 15h.', 400);
+  msg(canal('social'), 'u-joao', 'Obrigado, gente! Podem descer que o bolo é de cenoura com chocolate.', 380);
+  msg(canal('social'), 'u-bruno', 'Parabéns, João! Já estou descendo 😄', 375);
+  msg(canal('fiscal'), 'u-carlos', 'Mariana, você já transmitiu o SPED Fiscal da Transportadora Silva?', 95);
+  msg(canal('fiscal'), 'u-mariana', 'Ainda não, está faltando o inventário. Pedi para o cliente ontem.', 90);
+  msg(canal('fiscal'), 'u-carlos', 'Beleza. Se chegar até amanhã dá tempo tranquilo.', 88);
+  msg(canal('contabil'), 'u-ana', 'João, consegue revisar a conciliação bancária da Clínica Vida antes do fechamento?', 140);
+  msg(canal('contabil'), 'u-joao', 'Consigo sim, olho depois do almoço.', 130);
+  msg(canal('dp'), 'u-juliana', 'Anotação para mim: conferir as férias de janeiro no eSocial até sexta.', 60);
+  msg(canal('financeiro'), 'u-bruno', 'Boletos de honorários de dezembro já foram enviados aos clientes.', 500);
+  msg(canal('atendimento'), 'u-patricia', 'Cliente da Mercearia Central ligou pedindo a 2ª via da guia do Simples. Já encaminhei para o Fiscal.', 45);
+  msg(canal('diretoria'), 'u-helena', 'Lucas, vamos alinhar o orçamento de equipamentos de 2027 na segunda?', 600);
+  msg(canal('diretoria'), 'u-lucas', 'Combinado. Levo a lista de computadores que estão com mais de 5 anos.', 580);
+  msg(canal('ti'), 'u-rafael', 'Lucas, o roteador do Fiscal está reiniciando sozinho. Vou pedir orçamento de um novo.', 50);
+  const d1 = dm('u-carlos', 'u-mariana');
+  msg(d1, 'u-carlos', 'Mari, vai almoçar que horas hoje?', 26);
+  msg(d1, 'u-carlos', 'Queria passar uns pontos do cliente novo com você.', 25);
+  const d2 = dm('u-rafael', 'u-mariana');
+  msg(d2, 'u-rafael', 'Mariana, o wi-fi da sua sala voltou? Se cair de novo, abre um chamado que eu já vejo.', 180);
+  msg(d2, 'u-mariana', 'Voltou sim, obrigada Rafael!', 170);
+  for (const c of b.canais) {
+    const ult = b.mensagens.filter((m) => m.canal_id === c.id).at(-1);
+    if (ult) c.ultima_mensagem_em = ult.criada_em;
+  }
+  return b;
+}
+
+function carregar(): Banco {
+  const s = localStorage.getItem(CHAVE);
+  if (s) return JSON.parse(s) as Banco;
+  const b = novoBanco();
+  salvar(b);
+  return b;
+}
+function salvar(b: Banco) {
+  try {
+    localStorage.setItem(CHAVE, JSON.stringify(b));
+  } catch {
+    throw new Error('O espaço do modo demonstração acabou. Use "Restaurar dados de exemplo" no topo da tela.');
+  }
+}
+function eu() {
+  const id = idSessaoDemo();
+  if (!id) throw new Error('Sua sessão expirou. Entre de novo, por favor.');
+  return id;
+}
+function emitir(m: MensagemChat, t: 'INSERT' | 'UPDATE') {
+  ouvintes.forEach((f) => f(m, t));
+  bc?.postMessage({ tipo: 'msg', m, t });
+}
+function membro(b: Banco, canalId: number, uid: string) {
+  return b.membros.find((m) => m.canal_id === canalId && m.usuario_id === uid);
+}
+function podePostar(b: Banco, c: Canal, uid: string) {
+  return !!membro(b, c.id, uid) && (!c.somente_leitura || ehDiretoriaOuAdmin(uid));
+}
+function lerArquivo(f: File): Promise<string> {
+  if (f.size > 2 * 1024 * 1024) return Promise.reject(new Error('No modo demonstração, envie arquivos de até 2 MB.'));
+  return new Promise((ok, erro) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => erro(new Error('Não conseguimos ler o arquivo. Tente outro.'));
+    r.readAsDataURL(f);
+  });
+}
+
+/** Pessoas de exemplo que aparecem "online" para a demonstração parecer viva */
+const SEMPRE_ONLINE = ['u-carlos', 'u-ana', 'u-rafael', 'u-patricia'];
+
+export function criarChatDemo(): ChatApi {
+  return {
+    async conversas() {
+      await espera();
+      const b = carregar();
+      const uid = eu();
+      return b.membros
+        .filter((m) => m.usuario_id === uid)
+        .map((m): ConversaChat | null => {
+          const c = b.canais.find((x) => x.id === m.canal_id)!;
+          const msgs = b.mensagens.filter((x) => x.canal_id === c.id && !x.removida);
+          const ult = msgs.at(-1);
+          if (c.tipo === 'direto' && !ult && c.criado_por !== uid) return null;
+          return {
+            id: c.id, nome: c.nome, descricao: c.descricao, tipo: c.tipo, somente_leitura: c.somente_leitura,
+            pode_postar: podePostar(b, c, uid),
+            outro_usuario_id: c.tipo === 'direto' ? b.membros.find((x) => x.canal_id === c.id && x.usuario_id !== uid)?.usuario_id ?? null : null,
+            silenciado: m.silenciado,
+            nao_lidas: Math.min(100, msgs.filter((x) => x.criada_em > m.ultima_leitura && x.autor_id !== uid).length),
+            ultima_leitura: m.ultima_leitura,
+            ultima_texto: ult?.texto ?? null, ultima_autor_id: ult?.autor_id ?? null, ultima_anexo: !!ult?.anexo_path,
+            ultima_em: ult?.criada_em ?? null, ordem: c.ordem,
+          };
+        })
+        .filter((x): x is ConversaChat => !!x);
+    },
+    async mensagens(canalId, antesDe, limite = 40) {
+      await espera();
+      const b = carregar();
+      if (!membro(b, canalId, eu())) throw new Error('Você não participa desta conversa.');
+      const todas = b.mensagens.filter((m) => m.canal_id === canalId && (!antesDe || m.id < antesDe));
+      return todas.slice(-limite);
+    },
+    async enviar(canalId, texto, anexo) {
+      const uid = eu();
+      let anexoCampos: Partial<MensagemChat> = {};
+      let dados: string | null = null;
+      if (anexo) {
+        const problema = validarAnexo(anexo);
+        if (problema) throw new Error(problema);
+        dados = await lerArquivo(anexo);
+      }
+      const b = carregar();
+      const c = b.canais.find((x) => x.id === canalId);
+      if (!c || !podePostar(b, c, uid)) throw new Error('Você não pode enviar mensagens nesta conversa.');
+      if (dados && anexo) {
+        const path = `${canalId}/${uid}/${Date.now()}-${anexo.name}`;
+        b.anexos[path] = dados;
+        anexoCampos = { anexo_path: path, anexo_nome: anexo.name, anexo_tipo: anexo.type, anexo_tamanho: anexo.size };
+      }
+      const m: MensagemChat = {
+        id: b.ids++, canal_id: canalId, autor_id: uid, texto: texto.trim().slice(0, 4000), anexo_path: null, anexo_nome: null,
+        anexo_tipo: null, anexo_tamanho: null, removida: false, criada_em: new Date().toISOString(), ...anexoCampos,
+      };
+      b.mensagens.push(m);
+      c.ultima_mensagem_em = m.criada_em;
+      membro(b, canalId, uid)!.ultima_leitura = m.criada_em;
+      salvar(b);
+      emitir(m, 'INSERT');
+      return m;
+    },
+    async marcarLido(canalId) {
+      const b = carregar();
+      const m = membro(b, canalId, eu());
+      if (m) { m.ultima_leitura = new Date().toISOString(); salvar(b); }
+    },
+    async silenciar(canalId, silenciar) {
+      const b = carregar();
+      const m = membro(b, canalId, eu());
+      if (m) { m.silenciado = silenciar; salvar(b); }
+    },
+    async abrirDireta(usuarioId) {
+      await espera();
+      const uid = eu();
+      if (usuarioId === uid) throw new Error('Escolha outra pessoa para conversar.');
+      const b = carregar();
+      const chave = [uid, usuarioId].sort().join(':');
+      let c = b.canais.find((x) => x.chave_direto === chave);
+      if (!c) {
+        c = { id: b.ids++, nome: 'Conversa direta', descricao: '', tipo: 'direto', setor_id: null, somente_leitura: false, chave_direto: chave, ordem: 100, criado_por: uid, ultima_mensagem_em: new Date().toISOString() };
+        b.canais.push(c);
+        const agora = new Date().toISOString();
+        b.membros.push({ canal_id: c.id, usuario_id: uid, ultima_leitura: agora, silenciado: false }, { canal_id: c.id, usuario_id: usuarioId, ultima_leitura: agora, silenciado: false });
+        salvar(b);
+      }
+      return c.id;
+    },
+    async remover(mensagemId) {
+      await espera();
+      const uid = eu();
+      const b = carregar();
+      const m = b.mensagens.find((x) => x.id === mensagemId);
+      if (!m) throw new Error('Mensagem não encontrada.');
+      const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; perfil: string; pode_moderar?: boolean }[] };
+      const perfilEu = banco.usuarios?.find((u) => u.id === uid);
+      const moderador = perfilEu?.perfil === 'admin' || !!perfilEu?.pode_moderar;
+      if (m.autor_id !== uid && !moderador) throw new Error('Você só pode remover as suas próprias mensagens.');
+      if (m.anexo_path) delete b.anexos[m.anexo_path];
+      Object.assign(m, { removida: true, texto: '', anexo_path: null, anexo_nome: null });
+      salvar(b);
+      emitir(m, 'UPDATE');
+    },
+    async pessoas() {
+      return USUARIOS.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, ramal: u.ramal, setor_nome: SETORES.find((s) => s.id === u.setor_id)?.nome ?? null }))
+        .sort((a, b) => a.nome.localeCompare(b.nome));
+    },
+    async urlAnexo(path) {
+      return carregar().anexos[path] ?? null;
+    },
+    aoReceber(cb) {
+      ouvintes.add(cb);
+      return () => { ouvintes.delete(cb); };
+    },
+    presenca(meuId, cb) {
+      // cada aba avisa as outras que está viva a cada 10 s
+      const vistos = new Map<string, number>();
+      const publicar = () => cb(new Set([...SEMPRE_ONLINE, meuId, ...[...vistos].filter(([, t]) => Date.now() - t < 25_000).map(([id]) => id)]));
+      const aoMsg = (e: MessageEvent) => {
+        if (e.data?.tipo === 'online') { vistos.set(e.data.id, Date.now()); publicar(); }
+      };
+      bc?.addEventListener('message', aoMsg);
+      const pulso = () => bc?.postMessage({ tipo: 'online', id: meuId });
+      pulso();
+      publicar();
+      const t = setInterval(() => { pulso(); publicar(); }, 10_000);
+      return () => { clearInterval(t); bc?.removeEventListener('message', aoMsg); };
+    },
+  };
+}

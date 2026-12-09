@@ -1,0 +1,338 @@
+import { ArrowDown, ArrowLeft, Bell, BellOff, Info, Paperclip, SendHorizontal, Trash2, X } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { chatApi } from '../../lib/chat/api-chat';
+import { useChat } from '../../lib/chat/contexto';
+import { validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
+import { useAviso } from '../../lib/aviso';
+import { useSessao } from '../../lib/sessao';
+import { Carregando, Girando, MensagemErro, textoErro } from '../ui';
+import { Anexo, Avatar, horaCurta, IconeCanal, rotuloDia, TextoComLinks } from './pecas';
+
+const POR_PAGINA = 40;
+
+export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVoltar: () => void }) {
+  const { usuario } = useSessao();
+  const { conversas, pessoas, online, nomeConversa, ouvir, abrirCanal, atualizarConversa } = useChat();
+  const conversa = conversas?.find((c) => c.id === canalId) ?? null;
+  const [msgs, setMsgs] = useState<MensagemChat[] | null>(null);
+  const [erro, setErro] = useState('');
+  const [fim, setFim] = useState(false);
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [anexo, setAnexo] = useState<File | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [novasAbaixo, setNovasAbaixo] = useState(false);
+  const rolagem = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const ajusteAltura = useRef<number | null>(null);
+  const irProFim = useRef(true);
+  const aviso = useAviso();
+  const moderador = usuario?.perfil === 'admin' || !!usuario?.pode_moderar;
+
+  useEffect(() => { abrirCanal(canalId); return () => abrirCanal(null); }, [canalId, abrirCanal]);
+
+  const carregar = useCallback(async () => {
+    setMsgs(null); setErro(''); setFim(false); setNovasAbaixo(false);
+    try {
+      const m = await chatApi.mensagens(canalId, undefined, POR_PAGINA);
+      irProFim.current = true;
+      setMsgs(m);
+      setFim(m.length < POR_PAGINA);
+    } catch (e) {
+      setErro(textoErro(e));
+    }
+  }, [canalId]);
+
+  useEffect(() => { carregar(); setTexto(''); setAnexo(null); }, [carregar]);
+  useEffect(() => { if (msgs && window.matchMedia('(min-width: 768px)').matches) campo.current?.focus(); }, [canalId, msgs === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // tempo real: mensagens chegando nesta conversa
+  useEffect(() => ouvir((m, tipo) => {
+    if (m.canal_id !== canalId) return;
+    if (tipo === 'UPDATE') { setMsgs((ms) => ms?.map((x) => (x.id === m.id ? m : x)) ?? ms); return; }
+    const el = rolagem.current;
+    const pertoDoFim = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (pertoDoFim || m.autor_id === usuario?.id) irProFim.current = true;
+    else setNovasAbaixo(true);
+    setMsgs((ms) => (ms && !ms.some((x) => x.id === m.id) ? [...ms, m] : ms));
+  }), [canalId, ouvir, usuario]);
+
+  useLayoutEffect(() => {
+    const el = rolagem.current;
+    if (!el) return;
+    if (ajusteAltura.current !== null) {
+      el.scrollTop += el.scrollHeight - ajusteAltura.current; // mantém a posição ao carregar mensagens antigas
+      ajusteAltura.current = null;
+    } else if (irProFim.current) {
+      el.scrollTop = el.scrollHeight;
+      irProFim.current = false;
+    }
+  }, [msgs]);
+
+  async function carregarAntigas() {
+    if (!msgs?.length || fim || carregandoAntigas) return;
+    setCarregandoAntigas(true);
+    try {
+      const antigas = await chatApi.mensagens(canalId, msgs[0].id, POR_PAGINA);
+      ajusteAltura.current = rolagem.current?.scrollHeight ?? null;
+      setMsgs((ms) => [...antigas, ...(ms ?? [])]);
+      setFim(antigas.length < POR_PAGINA);
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    } finally {
+      setCarregandoAntigas(false);
+    }
+  }
+
+  function aoRolar() {
+    const el = rolagem.current!;
+    if (el.scrollTop < 150) carregarAntigas();
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) setNovasAbaixo(false);
+  }
+
+  function escolherAnexo(f: File | null | undefined) {
+    if (!f) return;
+    const problema = validarAnexo(f);
+    if (problema) return aviso(problema, 'erro');
+    setAnexo(f);
+    campo.current?.focus();
+  }
+
+  async function enviar(e?: FormEvent) {
+    e?.preventDefault();
+    if ((!texto.trim() && !anexo) || enviando) return;
+    setEnviando(true);
+    try {
+      const m = await chatApi.enviar(canalId, texto, anexo);
+      irProFim.current = true;
+      setMsgs((ms) => (ms && !ms.some((x) => x.id === m.id) ? [...ms, m] : ms));
+      atualizarConversa(canalId, { ultima_texto: m.texto, ultima_autor_id: m.autor_id, ultima_anexo: !!m.anexo_path, ultima_em: m.criada_em, nao_lidas: 0 });
+      setTexto('');
+      setAnexo(null);
+      campo.current?.focus();
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar(); }
+  }
+
+  async function remover(m: MensagemChat) {
+    const deOutro = m.autor_id !== usuario?.id;
+    const motivo = deOutro ? window.prompt('Remover a mensagem de outra pessoa. Qual o motivo? (fica registrado)') : null;
+    if (deOutro && motivo === null) return;
+    if (!deOutro && !window.confirm('Remover esta mensagem para todos?')) return;
+    try {
+      await chatApi.remover(m.id, motivo ?? undefined);
+      setMsgs((ms) => ms?.map((x) => (x.id === m.id ? { ...x, removida: true, texto: '', anexo_path: null } : x)) ?? ms);
+      aviso('Mensagem removida.');
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    }
+  }
+
+  async function alternarSilencio() {
+    if (!conversa) return;
+    try {
+      await chatApi.silenciar(canalId, !conversa.silenciado);
+      atualizarConversa(canalId, { silenciado: !conversa.silenciado });
+      aviso(conversa.silenciado ? 'Avisos desta conversa ligados.' : 'Conversa silenciada: sem som nem aviso.');
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    }
+  }
+
+  if (!conversa) {
+    return conversas ? (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-lg font-semibold">Não encontramos esta conversa.</p>
+        <p className="texto-suave">Ela pode ter sido arquivada ou você não participa dela.</p>
+        <button className="btn-secundario" onClick={aoVoltar}>Voltar para as conversas</button>
+      </div>
+    ) : <Carregando />;
+  }
+
+  const outro = conversa.outro_usuario_id ? pessoas.get(conversa.outro_usuario_id) : null;
+  const outroOnline = !!conversa.outro_usuario_id && online.has(conversa.outro_usuario_id);
+  const subtitulo = conversa.tipo === 'direto'
+    ? [outroOnline ? 'Online agora' : 'Offline', outro?.setor_nome, outro?.ramal && `Ramal ${outro.ramal}`].filter(Boolean).join(' · ')
+    : conversa.descricao;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900 md:px-5">
+        <button className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 md:hidden" onClick={aoVoltar} aria-label="Voltar para as conversas">
+          <ArrowLeft className="h-5 w-5" aria-hidden />
+        </button>
+        {conversa.tipo === 'direto' ? <Avatar id={conversa.outro_usuario_id ?? ''} nome={outro?.nome ?? '?'} online={outroOnline} /> : <IconeCanal c={conversa} />}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-bold">{nomeConversa(conversa)}</h2>
+          <p className={`truncate text-[14px] ${outroOnline ? 'font-medium text-green-700 dark:text-green-400' : 'texto-suave'}`}>{subtitulo}</p>
+        </div>
+        <button
+          className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
+          onClick={alternarSilencio}
+          aria-label={conversa.silenciado ? 'Ligar avisos desta conversa' : 'Silenciar esta conversa'}
+          title={conversa.silenciado ? 'Silenciada' : 'Silenciar'}
+        >
+          {conversa.silenciado ? <BellOff className="h-5 w-5" aria-hidden /> : <Bell className="h-5 w-5" aria-hidden />}
+        </button>
+      </header>
+
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={rolagem}
+          onScroll={aoRolar}
+          className="h-full overflow-y-auto px-3 py-4 md:px-6"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); escolherAnexo(e.dataTransfer.files[0]); }}
+          aria-label={`Mensagens de ${nomeConversa(conversa)}`}
+          role="log"
+          aria-live="polite"
+        >
+          {erro && <MensagemErro erro={erro} aoTentarDeNovo={carregar} />}
+          {!msgs && !erro && <Carregando texto="Carregando mensagens…" />}
+          {msgs && (
+            <>
+              {carregandoAntigas && <div className="flex justify-center py-2"><Girando /></div>}
+              {fim && msgs.length > 0 && (
+                <p className="pb-4 text-center text-[13px] texto-suave">Início da conversa</p>
+              )}
+              {msgs.length === 0 && (
+                <div className="flex h-full flex-col items-center justify-center gap-2 py-16 text-center">
+                  <p className="text-lg font-semibold">{conversa.tipo === 'direto' ? `Comece a conversa com ${outro?.nome.split(' ')[0] ?? 'seu colega'} 👋` : 'Ninguém escreveu aqui ainda.'}</p>
+                  <p className="texto-suave">{conversa.pode_postar ? 'Escreva sua mensagem lá embaixo e aperte Enter.' : ''}</p>
+                </div>
+              )}
+              <ol className="flex flex-col">
+                {msgs.map((m, i) => {
+                  const ant = msgs[i - 1];
+                  const novoDia = !ant || new Date(ant.criada_em).toDateString() !== new Date(m.criada_em).toDateString();
+                  const agrupada = !novoDia && ant && ant.autor_id === m.autor_id && new Date(m.criada_em).getTime() - new Date(ant.criada_em).getTime() < 5 * 60_000;
+                  const minha = m.autor_id === usuario?.id;
+                  const autor = pessoas.get(m.autor_id ?? '');
+                  const primeiraNaoLida = !minha && conversa && ant && ant.criada_em <= conversa.ultima_leitura && m.criada_em > conversa.ultima_leitura;
+                  return (
+                    <Fragment key={m.id}>
+                      {novoDia && (
+                        <li className="sticky top-0 z-10 my-3 flex justify-center" aria-label={rotuloDia(m.criada_em)}>
+                          <span className="rounded-full bg-white px-3 py-1 text-[13px] font-semibold capitalize texto-suave shadow-sm dark:bg-slate-800">{rotuloDia(m.criada_em)}</span>
+                        </li>
+                      )}
+                      {primeiraNaoLida && (
+                        <li className="my-2 flex items-center gap-3 text-[13px] font-semibold text-brand-700 dark:text-brand-300">
+                          <span className="h-px flex-1 bg-brand-600/40" /> Novas mensagens <span className="h-px flex-1 bg-brand-600/40" />
+                        </li>
+                      )}
+                      <li className={`group flex animate-surgir gap-2 ${minha ? 'justify-end' : ''} ${agrupada ? 'mt-0.5' : 'mt-3'}`}>
+                        {!minha && (
+                          <span className="w-8 shrink-0">{!agrupada && <Avatar id={m.autor_id ?? '?'} nome={autor?.nome ?? '?'} tamanho="sm" />}</span>
+                        )}
+                        <div className={`flex max-w-[85%] items-end gap-1 md:max-w-[70%] ${minha ? 'flex-row-reverse' : ''}`}>
+                          <div
+                            className={`min-w-0 rounded-2xl px-3.5 py-2 ${
+                              m.removida
+                                ? 'border border-dashed border-slate-300 bg-transparent italic texto-suave dark:border-slate-600'
+                                : minha
+                                  ? 'bg-brand-600 text-white dark:bg-brand-700'
+                                  : 'bg-white shadow-sm dark:bg-slate-800'
+                            } ${minha && !agrupada ? 'rounded-tr-md' : ''} ${!minha && !agrupada ? 'rounded-tl-md' : ''}`}
+                          >
+                            {!minha && !agrupada && conversa.tipo !== 'direto' && (
+                              <p className="mb-0.5 text-[13px] font-semibold text-brand-700 dark:text-brand-300">{autor?.nome ?? 'Ex-colaborador'}</p>
+                            )}
+                            {m.removida ? (
+                              <p className="text-[15px]">Mensagem removida</p>
+                            ) : (
+                              <>
+                                <Anexo m={m} minha={minha} />
+                                {m.texto && <p className="whitespace-pre-wrap break-words text-[16px] leading-snug"><TextoComLinks texto={m.texto} /></p>}
+                              </>
+                            )}
+                            <p className={`mt-0.5 text-right text-[11px] ${minha && !m.removida ? 'text-white/80' : 'texto-suave'}`}>
+                              <time dateTime={m.criada_em}>{horaCurta(m.criada_em)}</time>
+                            </p>
+                          </div>
+                          {!m.removida && (minha || moderador) && (
+                            <button
+                              onClick={() => remover(m)}
+                              className="mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg texto-suave opacity-0 transition hover:bg-slate-200 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-slate-700"
+                              aria-label="Remover mensagem"
+                              title="Remover mensagem"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    </Fragment>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+        </div>
+        {novasAbaixo && (
+          <button
+            onClick={() => { const el = rolagem.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); setNovasAbaixo(false); }}
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 animate-surgir items-center gap-1 rounded-full bg-brand-600 px-4 py-2 text-[14px] font-semibold text-white shadow-lg dark:bg-brand-400 dark:text-slate-900"
+          >
+            <ArrowDown className="h-4 w-4" aria-hidden /> Novas mensagens
+          </button>
+        )}
+      </div>
+
+      {conversa.pode_postar ? (
+        <form onSubmit={enviar} className="border-t border-slate-200 bg-white px-3 pb-2 pt-3 dark:border-slate-700 dark:bg-slate-900 md:px-5">
+          {anexo && (
+            <div className="mb-2 flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-[14px] dark:bg-slate-800">
+              <Paperclip className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{anexo.name}</span>
+              <button type="button" className="rounded-lg p-1 hover:bg-slate-200 dark:hover:bg-slate-700" onClick={() => setAnexo(null)} aria-label="Remover anexo">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
+            <label htmlFor={`anexo-chat-${canalId}`} className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800" title="Anexar imagem ou PDF (até 10 MB)">
+              <Paperclip className="h-5 w-5" aria-hidden />
+              <span className="sr-only">Anexar imagem ou PDF</span>
+            </label>
+            <label htmlFor="campo-mensagem" className="sr-only">Escrever mensagem</label>
+            <textarea
+              id="campo-mensagem"
+              ref={campo}
+              rows={1}
+              maxLength={4000}
+              value={texto}
+              onChange={(e) => { setTexto(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; }}
+              onKeyDown={aoTeclar}
+              onPaste={(e) => {
+                const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+                if (img) { e.preventDefault(); escolherAnexo(new File([img], `print-${Date.now()}.png`, { type: img.type })); }
+              }}
+              placeholder={conversa.tipo === 'direto' ? `Mensagem para ${outro?.nome.split(' ')[0] ?? ''}` : `Mensagem em #${conversa.nome}`}
+              className="campo max-h-40 min-h-[48px] flex-1 resize-none rounded-2xl py-3"
+            />
+            <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !anexo)} aria-label="Enviar mensagem">
+              {enviando ? <Girando /> : <SendHorizontal className="h-5 w-5" aria-hidden />}
+            </button>
+          </div>
+          <p className="mt-1.5 flex items-center gap-1 px-1 text-[12px] texto-suave">
+            <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Evite enviar documentos de clientes por aqui. Enter envia; Shift+Enter pula linha.
+          </p>
+        </form>
+      ) : (
+        <p className="border-t border-slate-200 bg-white px-5 py-4 text-center text-[15px] texto-suave dark:border-slate-700 dark:bg-slate-900">
+          {conversa.somente_leitura ? 'Só a Diretoria publica em #avisos. Para comentar, use o #geral.' : 'Você não pode enviar mensagens nesta conversa.'}
+        </p>
+      )}
+    </div>
+  );
+}

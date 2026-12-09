@@ -1,0 +1,81 @@
+import { Headphones, Inbox, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { api } from '../lib/api';
+import { resetarDemo } from '../lib/api-demo';
+import { useSessao } from '../lib/sessao';
+import { alternarTema, temaEscuro } from '../lib/tema';
+import { Modulos } from './Modulos';
+
+export function Layout({ children, largo = false }: { children: ReactNode; largo?: boolean }) {
+  const { usuario, ehTI, ehAdmin } = useSessao();
+  const navegar = useNavigate();
+  const [escuro, setEscuro] = useState(temaEscuro());
+
+  const itemMenu = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-[15px] font-semibold transition ${
+      isActive ? 'bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300' : 'text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+    }`;
+
+  return (
+    <div className="min-h-screen pb-16 md:pb-0 md:pl-[88px]">
+      <Modulos />
+      {api.modo === 'demo' && (
+        <div className="bg-brand-800 px-4 py-2 text-center text-sm text-white">
+          Modo demonstração: os dados ficam só neste navegador.{' '}
+          <button
+            className="font-semibold underline underline-offset-2"
+            onClick={() => { resetarDemo(); location.reload(); }}
+          >
+            Restaurar dados de exemplo
+          </button>
+        </div>
+      )}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
+        <div className={`mx-auto flex flex-wrap items-center gap-2 px-4 py-2 ${largo ? 'max-w-7xl' : 'max-w-3xl'}`}>
+          <Link to="/" className="mr-auto flex items-center gap-2 rounded-xl py-1 pr-2 font-bold text-brand-700 dark:text-brand-300">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white dark:bg-brand-400 dark:text-slate-900 md:hidden">
+              <Headphones className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="hidden sm:inline">Central de Ajuda T.I.</span>
+          </Link>
+          <nav className="flex flex-wrap items-center gap-1" aria-label="Menu principal">
+            {ehTI && (
+              <NavLink to="/ti" className={itemMenu}>
+                <LayoutDashboard className="h-5 w-5" aria-hidden />
+                <span>Painel</span>
+              </NavLink>
+            )}
+            <NavLink to={ehTI ? '/meus' : '/'} end className={itemMenu}>
+              <Inbox className="h-5 w-5" aria-hidden />
+              <span>{ehTI ? 'Meus pedidos' : 'Meus chamados'}</span>
+            </NavLink>
+            {ehAdmin && (
+              <NavLink to="/admin/pessoas" className={itemMenu}>
+                <Users className="h-5 w-5" aria-hidden />
+                <span>Pessoas</span>
+              </NavLink>
+            )}
+            <button
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"
+              onClick={() => setEscuro(alternarTema())}
+              aria-label={escuro ? 'Usar modo claro' : 'Usar modo escuro'}
+              title={escuro ? 'Modo claro' : 'Modo escuro'}
+            >
+              {escuro ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+            </button>
+            <button
+              className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"
+              onClick={async () => { await api.sair(); navegar('/'); }}
+              title={usuario ? `Sair (${usuario.email})` : 'Sair'}
+            >
+              <LogOut className="h-5 w-5" aria-hidden />
+              <span>Sair</span>
+            </button>
+          </nav>
+        </div>
+      </header>
+      <main className={`mx-auto px-4 pb-24 pt-6 ${largo ? 'max-w-7xl' : 'max-w-3xl'}`}>{children}</main>
+    </div>
+  );
+}
