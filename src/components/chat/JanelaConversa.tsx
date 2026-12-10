@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, Bell, BellOff, Info, Paperclip, SendHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Bell, BellOff, Info, Paperclip, SendHorizontal, Settings, Trash2, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
@@ -6,12 +6,14 @@ import { validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
 import { useAviso } from '../../lib/aviso';
 import { useSessao } from '../../lib/sessao';
 import { Carregando, Girando, MensagemErro, textoErro } from '../ui';
+import { GerenciarGrupos } from './Grupos';
 import { Anexo, Avatar, horaCurta, IconeCanal, rotuloDia, TextoComLinks } from './pecas';
 
 const POR_PAGINA = 40;
 
 export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVoltar: () => void }) {
-  const { usuario } = useSessao();
+  const { usuario, ehAdmin } = useSessao();
+  const [editarGrupo, setEditarGrupo] = useState(false);
   const { conversas, pessoas, online, nomeConversa, ouvir, abrirCanal, atualizarConversa } = useChat();
   const conversa = conversas?.find((c) => c.id === canalId) ?? null;
   const [msgs, setMsgs] = useState<MensagemChat[] | null>(null);
@@ -164,6 +166,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {editarGrupo && <GerenciarGrupos grupoInicial={canalId} aoFechar={() => setEditarGrupo(false)} aoAbrir={() => {}} />}
       <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900 md:px-5">
         <button className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 md:hidden" onClick={aoVoltar} aria-label="Voltar para as conversas">
           <ArrowLeft className="h-5 w-5" aria-hidden />
@@ -173,6 +176,16 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
           <h2 className="truncate text-lg font-bold">{nomeConversa(conversa)}</h2>
           <p className={`truncate text-[14px] ${outroOnline ? 'font-medium text-green-700 dark:text-green-400' : 'texto-suave'}`}>{subtitulo}</p>
         </div>
+        {ehAdmin && conversa.tipo === 'grupo' && (
+          <button
+            className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={() => setEditarGrupo(true)}
+            aria-label="Editar grupo"
+            title="Editar grupo"
+          >
+            <Settings className="h-5 w-5" aria-hidden />
+          </button>
+        )}
         <button
           className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
           onClick={alternarSilencio}
@@ -316,7 +329,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                 const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
                 if (img) { e.preventDefault(); escolherAnexo(new File([img], `print-${Date.now()}.png`, { type: img.type })); }
               }}
-              placeholder={conversa.tipo === 'direto' ? `Mensagem para ${outro?.nome.split(' ')[0] ?? ''}` : `Mensagem em #${conversa.nome}`}
+              placeholder={conversa.tipo === 'direto' ? `Mensagem para ${outro?.nome.split(' ')[0] ?? ''}` : `Mensagem em ${nomeConversa(conversa)}`}
               className="campo max-h-40 min-h-[48px] flex-1 resize-none rounded-2xl py-3"
             />
             <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !anexo)} aria-label="Enviar mensagem">
@@ -330,7 +343,11 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
         </form>
       ) : (
         <p className="border-t border-slate-200 bg-white px-5 py-4 text-center text-[15px] texto-suave dark:border-slate-700 dark:bg-slate-900">
-          {conversa.somente_leitura ? 'Só a Diretoria publica em #avisos. Para comentar, use o #geral.' : 'Você não pode enviar mensagens nesta conversa.'}
+          {conversa.somente_leitura
+            ? conversa.tipo === 'grupo'
+              ? 'Neste grupo, só os gestores enviam mensagens. Você recebe os avisos por aqui.'
+              : `Só a Diretoria publica em ${nomeConversa(conversa)}. Para comentar, use o #geral.`
+            : 'Você não pode enviar mensagens nesta conversa.'}
         </p>
       )}
     </div>

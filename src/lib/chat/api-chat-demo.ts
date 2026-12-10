@@ -6,11 +6,11 @@ import { validarAnexo } from './tipos';
 /* MODO DEMONSTRAÇÃO do chat: guarda tudo no navegador e usa BroadcastChannel
    para as mensagens chegarem "em tempo real" entre abas abertas. */
 
-interface Canal { id: number; nome: string; descricao: string; tipo: TipoCanal; setor_id: number | null; somente_leitura: boolean; chave_direto: string | null; ordem: number; criado_por: string | null; ultima_mensagem_em: string }
-interface Membro { canal_id: number; usuario_id: string; ultima_leitura: string; silenciado: boolean }
+interface Canal { arquivado?: boolean; id: number; nome: string; descricao: string; tipo: TipoCanal; setor_id: number | null; somente_leitura: boolean; chave_direto: string | null; ordem: number; criado_por: string | null; ultima_mensagem_em: string }
+interface Membro { canal_id: number; usuario_id: string; ultima_leitura: string; silenciado: boolean; papel?: 'membro' | 'admin' }
 interface Banco { canais: Canal[]; membros: Membro[]; mensagens: MensagemChat[]; anexos: Record<string, string>; ids: number }
 
-const CHAVE = 'central-chamados-chat-v1';
+const CHAVE = 'central-chamados-chat-v2';
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('central-chamados-chat') : null;
 const ouvintes = new Set<(m: MensagemChat, t: 'INSERT' | 'UPDATE') => void>();
 bc?.addEventListener('message', (e) => {
@@ -74,6 +74,13 @@ function novoBanco(): Banco {
   const d2 = dm('u-rafael', 'u-mariana');
   msg(d2, 'u-rafael', 'Mariana, o wi-fi da sua sala voltou? Se cair de novo, abre um chamado que eu já vejo.', 180);
   msg(d2, 'u-mariana', 'Voltou sim, obrigada Rafael!', 170);
+  // Grupo de exemplo: todos leem, só os gestores escrevem
+  const g = b.ids++;
+  b.canais.push({ id: g, nome: 'Recados da coordenação', descricao: 'Orientações dos coordenadores. Só os gestores escrevem aqui.', tipo: 'grupo', setor_id: null, somente_leitura: true, chave_direto: null, ordem: 50, criado_por: 'u-rafael', ultima_mensagem_em: minAtras(0) });
+  for (const u of USUARIOS) {
+    b.membros.push({ canal_id: g, usuario_id: u.id, ultima_leitura: minAtras(120), silenciado: false, papel: ['u-helena', 'u-carlos'].includes(u.id) ? 'admin' : 'membro' });
+  }
+  msg(g, 'u-carlos', 'Pessoal do Fiscal e do Contábil: a partir de segunda, os fechamentos devem ser conferidos por duas pessoas antes do envio ao cliente.', 70);
   for (const c of b.canais) {
     const ult = b.mensagens.filter((m) => m.canal_id === c.id).at(-1);
     if (ult) c.ultima_mensagem_em = ult.criada_em;
@@ -107,8 +114,16 @@ function emitir(m: MensagemChat, t: 'INSERT' | 'UPDATE') {
 function membro(b: Banco, canalId: number, uid: string) {
   return b.membros.find((m) => m.canal_id === canalId && m.usuario_id === uid);
 }
+function ehAdmin(uid: string) {
+  const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; perfil: string }[] };
+  return (banco.usuarios?.find((u) => u.id === uid) ?? USUARIOS.find((u) => u.id === uid))?.perfil === 'admin';
+}
 function podePostar(b: Banco, c: Canal, uid: string) {
-  return !!membro(b, c.id, uid) && (!c.somente_leitura || ehDiretoriaOuAdmin(uid));
+  const m = membro(b, c.id, uid);
+  if (!m || c.arquivado) return false;
+  if (!c.somente_leitura) return true;
+  if (m.papel === 'admin' || ehAdmin(uid)) return true;
+  return c.tipo === 'geral' && ehDiretoriaOuAdmin(uid);
 }
 function lerArquivo(f: File): Promise<string> {
   if (f.size > 2 * 1024 * 1024) return Promise.reject(new Error('No modo demonstração, envie arquivos de até 2 MB.'));
@@ -133,6 +148,7 @@ export function criarChatDemo(): ChatApi {
         .filter((m) => m.usuario_id === uid)
         .map((m): ConversaChat | null => {
           const c = b.canais.find((x) => x.id === m.canal_id)!;
+          if (c.arquivado) return null;
           const msgs = b.mensagens.filter((x) => x.canal_id === c.id && !x.removida);
           const ult = msgs.at(-1);
           if (c.tipo === 'direto' && !ult && c.criado_por !== uid) return null;
@@ -228,6 +244,55 @@ export function criarChatDemo(): ChatApi {
     async pessoas() {
       return USUARIOS.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, ramal: u.ramal, setor_nome: SETORES.find((s) => s.id === u.setor_id)?.nome ?? null }))
         .sort((a, b) => a.nome.localeCompare(b.nome));
+    },
+    async grupos() {
+      await espera();
+      return carregar().canais.filter((c) => c.tipo === 'grupo' && !c.arquivado)
+        .map(({ id, nome, descricao, somente_leitura }) => ({ id, nome, descricao, somente_leitura }))
+        .sort((a, b) => a.nome.localeCompare(b.nome));
+    },
+    async membrosGrupo(id) {
+      if (!ehAdmin(eu())) throw new Error('Só administradores podem ver a configuração do grupo.');
+      return carregar().membros.filter((m) => m.canal_id === id).map((m) => ({ usuario_id: m.usuario_id, gestor: m.papel === 'admin' }));
+    },
+    async salvarGrupo(d) {
+      await espera();
+      const uid = eu();
+      if (!ehAdmin(uid)) throw new Error('Só administradores podem criar ou alterar grupos.');
+      const nome = d.nome.replace(/^#+/, '').trim();
+      if (nome.length < 2 || nome.length > 40) throw new Error('Dê um nome ao grupo (de 2 a 40 letras).');
+      if (d.soGestores && !d.gestores.length) throw new Error('Escolha pelo menos um gestor: só eles vão poder escrever neste grupo.');
+      const todos = [...new Set([...d.membros, ...d.gestores])];
+      if (!todos.length) throw new Error('Escolha quem vai participar do grupo.');
+      const b = carregar();
+      let c = d.id ? b.canais.find((x) => x.id === d.id && x.tipo === 'grupo' && !x.arquivado) : undefined;
+      if (d.id && !c) throw new Error('Grupo não encontrado. Ele pode ter sido arquivado.');
+      if (!c) {
+        c = { id: b.ids++, nome, descricao: d.descricao.trim(), tipo: 'grupo', setor_id: null, somente_leitura: d.soGestores, chave_direto: null, ordem: 50, criado_por: uid, ultima_mensagem_em: new Date().toISOString() };
+        b.canais.push(c);
+      } else {
+        Object.assign(c, { nome, descricao: d.descricao.trim(), somente_leitura: d.soGestores });
+      }
+      const id = c.id;
+      b.membros = b.membros.filter((m) => m.canal_id !== id || todos.includes(m.usuario_id));
+      const agora = new Date().toISOString();
+      for (const u of todos) {
+        const papel = d.gestores.includes(u) ? 'admin' : 'membro';
+        const m = membro(b, id, u);
+        if (m) m.papel = papel;
+        else b.membros.push({ canal_id: id, usuario_id: u, ultima_leitura: agora, silenciado: false, papel });
+      }
+      salvar(b);
+      return id;
+    },
+    async arquivarGrupo(id) {
+      await espera();
+      if (!ehAdmin(eu())) throw new Error('Só administradores podem arquivar grupos.');
+      const b = carregar();
+      const c = b.canais.find((x) => x.id === id && x.tipo === 'grupo');
+      if (!c) throw new Error('Grupo não encontrado.');
+      c.arquivado = true;
+      salvar(b);
     },
     async urlAnexo(path) {
       return carregar().anexos[path] ?? null;

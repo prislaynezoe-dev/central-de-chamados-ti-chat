@@ -21,9 +21,16 @@ function IconeMicrosoft() {
   );
 }
 
+/** Botão "Entrar com a conta Microsoft": só aparece quando VITE_LOGIN_MICROSOFT=sim (depois de configurar o Azure) */
+const COM_MICROSOFT = import.meta.env.VITE_LOGIN_MICROSOFT === 'sim';
+/** "Esqueci minha senha" por e-mail: só quando VITE_RECUPERAR_SENHA_EMAIL=sim (depois de configurar o envio de e-mail).
+ *  Sem isso, a tela orienta a pedir uma senha provisória à T.I. */
+const RECUPERA_POR_EMAIL = import.meta.env.VITE_RECUPERAR_SENHA_EMAIL === 'sim';
+
 export default function Entrar() {
   const { recarregar } = useSessao();
-  const [modo, setModo] = useState<'inicio' | 'email' | 'recuperar' | 'recuperado'>('inicio');
+  const inicial = COM_MICROSOFT ? 'inicio' : 'email';
+  const [modo, setModo] = useState<'inicio' | 'email' | 'recuperar' | 'recuperado' | 'pedir-ti'>(inicial);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
@@ -83,7 +90,15 @@ export default function Entrar() {
             <>
               <p className="text-lg font-semibold">Pronto! Confira seu e-mail.</p>
               <p className="texto-suave">Se o endereço {email} estiver cadastrado, você vai receber um link para criar uma senha nova. Pode levar alguns minutos.</p>
-              <button className="btn-secundario" onClick={() => setModo('inicio')}>Voltar para o início</button>
+              <button className="btn-secundario" onClick={() => setModo(inicial)}>Voltar para o início</button>
+            </>
+          )}
+
+          {modo === 'pedir-ti' && (
+            <>
+              <p className="text-lg font-semibold">Esqueceu a senha?</p>
+              <p className="texto-suave">Fale com a T.I. pelo ramal ou pessoalmente. Eles criam uma senha provisória para você, e no próximo acesso você escolhe uma senha nova.</p>
+              <button className="btn-secundario" onClick={() => setModo('email')}>Voltar</button>
             </>
           )}
 
@@ -91,7 +106,7 @@ export default function Entrar() {
             <form onSubmit={aoEnviar} className="flex flex-col gap-4" noValidate>
               <div>
                 <label className="rotulo" htmlFor="email">E-mail</label>
-                <input id="email" type="email" autoComplete="email" className="campo" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" autoFocus />
+                <input id="email" type="email" autoComplete="email" className="campo" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" autoFocus={api.modo !== 'demo'} />
               </div>
               {modo === 'email' && (
                 <div>
@@ -104,8 +119,12 @@ export default function Entrar() {
                 {modo === 'email' ? 'Entrar' : 'Enviar link para criar senha nova'}
               </button>
               <div className="flex flex-wrap justify-between gap-2">
-                <button type="button" className="btn-fantasma" onClick={() => setModo('inicio')}>Voltar</button>
-                {modo === 'email' && <button type="button" className="btn-fantasma" onClick={() => setModo('recuperar')}>Esqueci minha senha</button>}
+                {(COM_MICROSOFT || modo === 'recuperar') && (
+                  <button type="button" className="btn-fantasma" onClick={() => setModo(modo === 'recuperar' ? 'email' : 'inicio')}>Voltar</button>
+                )}
+                {modo === 'email' && (
+                  <button type="button" className="btn-fantasma ml-auto" onClick={() => setModo(RECUPERA_POR_EMAIL || api.modo === 'demo' ? 'recuperar' : 'pedir-ti')}>Esqueci minha senha</button>
+                )}
               </div>
             </form>
           )}

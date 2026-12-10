@@ -38,6 +38,23 @@ export interface PessoaChat {
   ramal: string | null;
 }
 
+export interface GrupoChat {
+  id: number;
+  nome: string;
+  descricao: string;
+  somente_leitura: boolean;
+}
+
+export interface DadosGrupo {
+  id: number | null;
+  nome: string;
+  descricao: string;
+  /** true = só os gestores escrevem (os demais só leem) */
+  soGestores: boolean;
+  membros: string[];
+  gestores: string[];
+}
+
 export interface ChatApi {
   conversas(): Promise<ConversaChat[]>;
   /** Mensagens em ordem cronológica. `antesDe` = id da mensagem mais antiga já carregada */
@@ -49,6 +66,11 @@ export interface ChatApi {
   remover(mensagemId: number, motivo?: string): Promise<void>;
   pessoas(): Promise<PessoaChat[]>;
   urlAnexo(path: string): Promise<string | null>;
+  /** Grupos (só administradores) */
+  grupos(): Promise<GrupoChat[]>;
+  membrosGrupo(id: number): Promise<{ usuario_id: string; gestor: boolean }[]>;
+  salvarGrupo(dados: DadosGrupo): Promise<number>;
+  arquivarGrupo(id: number): Promise<void>;
   /** Tempo real: recebe mensagens novas (INSERT) e alteradas (UPDATE, ex.: removida) */
   aoReceber(cb: (m: MensagemChat, tipo: 'INSERT' | 'UPDATE') => void): () => void;
   /** Quem está online agora */

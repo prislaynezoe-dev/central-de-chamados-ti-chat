@@ -25,6 +25,8 @@ export interface Usuario {
   equipamento: string | null;
   ativo: boolean;
   pode_moderar?: boolean;
+  /** true = entrou com senha provisória e precisa criar a dela */
+  trocar_senha?: boolean;
 }
 
 export interface Chamado {

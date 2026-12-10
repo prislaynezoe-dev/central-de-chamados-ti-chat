@@ -1,4 +1,4 @@
-import { Headphones, LifeBuoy, LogOut, MessagesSquare, Moon, Sun } from 'lucide-react';
+import { Headphones, KeyRound, LifeBuoy, LogOut, MessagesSquare, Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -61,6 +61,14 @@ export function Modulos() {
             title={escuro ? 'Modo claro' : 'Modo escuro'}
           >
             {escuro ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+          </button>
+          <button
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-gray-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            onClick={() => navegar('/nova-senha')}
+            aria-label="Trocar minha senha"
+            title="Trocar minha senha"
+          >
+            <KeyRound className="h-5 w-5" aria-hidden />
           </button>
           <button
             className="flex h-11 w-11 items-center justify-center rounded-xl text-gray-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"

@@ -50,7 +50,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
   }, []);
 
   const nomeConversa = useCallback(
-    (c: ConversaChat) => (c.tipo === 'direto' ? pessoasRef.current.get(c.outro_usuario_id ?? '')?.nome ?? 'Conversa direta' : `#${c.nome}`),
+    (c: ConversaChat) => (c.tipo === 'direto' ? pessoasRef.current.get(c.outro_usuario_id ?? '')?.nome ?? 'Conversa direta' : c.tipo === 'grupo' ? c.nome : `#${c.nome}`),
     [],
   );
 
@@ -79,7 +79,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
         tocarPlim();
         if (abertoRef.current === null || abertoRef.current !== m.canal_id) {
           const autor = pessoasRef.current.get(m.autor_id ?? '')?.nome.split(' ')[0] ?? 'Alguém';
-          const onde = conv && conv.tipo !== 'direto' ? ` em #${conv.nome}` : '';
+          const onde = conv && conv.tipo !== 'direto' ? ` em ${conv.tipo === 'grupo' ? conv.nome : `#${conv.nome}`}` : '';
           aviso(`${autor}${onde}: ${m.texto ? m.texto.slice(0, 60) : '📎 anexo'}`);
         }
       }

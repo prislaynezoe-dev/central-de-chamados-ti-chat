@@ -1,4 +1,4 @@
-import { Headphones, Inbox, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
+import { Headphones, Inbox, KeyRound, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -63,6 +63,14 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
               title={escuro ? 'Modo claro' : 'Modo escuro'}
             >
               {escuro ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+            </button>
+            <button
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"
+              onClick={() => navegar('/nova-senha')}
+              aria-label="Trocar minha senha"
+              title="Trocar minha senha"
+            >
+              <KeyRound className="h-5 w-5" aria-hidden />
             </button>
             <button
               className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"

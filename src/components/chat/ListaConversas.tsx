@@ -1,4 +1,4 @@
-import { Bell, BellOff, LogOut, Moon, Search, Sun, X } from 'lucide-react';
+import { Bell, BellOff, LogOut, Moon, Search, Sun, Users, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -10,12 +10,14 @@ import { useAviso } from '../../lib/aviso';
 import { useSessao } from '../../lib/sessao';
 import { alternarTema, temaEscuro } from '../../lib/tema';
 import { Carregando, MensagemErro, textoErro } from '../ui';
+import { GerenciarGrupos } from './Grupos';
 import { Avatar, IconeCanal, quandoNaLista } from './pecas';
 
 const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
-  const { usuario } = useSessao();
+  const { usuario, ehAdmin } = useSessao();
+  const [grupos, setGrupos] = useState(false);
   const { conversas, erro, pessoas, online, canalAberto, nomeConversa, recarregar } = useChat();
   const [busca, setBusca] = useState('');
   const [som, setSom] = useState(somLigado());
@@ -88,8 +90,18 @@ export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
 
   return (
     <div className="flex h-full flex-col">
+      {grupos && <GerenciarGrupos aoFechar={() => setGrupos(false)} aoAbrir={aoAbrir} />}
       <div className="flex items-center gap-1 px-4 pb-2 pt-4">
         <h1 className="mr-auto text-2xl font-bold tracking-tight">Comunicação</h1>
+        {ehAdmin && (
+          <button
+            className="flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-[14px] font-semibold text-brand-700 hover:bg-slate-100 dark:text-brand-300 dark:hover:bg-slate-800"
+            onClick={() => setGrupos(true)}
+            title="Criar e editar grupos"
+          >
+            <Users className="h-5 w-5" aria-hidden /> Grupos
+          </button>
+        )}
         <button
           className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
           onClick={() => { definirSom(!som); setSom(!som); aviso(!som ? 'Som de mensagem ligado.' : 'Som de mensagem desligado.'); }}

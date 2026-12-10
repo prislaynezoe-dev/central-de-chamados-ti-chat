@@ -73,6 +73,7 @@ O link **"Restaurar dados de exemplo"** no topo volta tudo ao início.
 
 - **Publicar de verdade:** [docs/PUBLICAR.md](docs/PUBLICAR.md)
 - **Ativar o chat:** [docs/CHAT.md](docs/CHAT.md)
+- **Novidades da v4 (grupos e senha provisória):** [docs/ATUALIZACAO-V4.md](docs/ATUALIZACAO-V4.md)
 - **Manutenção do dia a dia:** [docs/MANUTENCAO.md](docs/MANUTENCAO.md)
 - **Melhorias sugeridas (fases 2 e 3):** [docs/MELHORIAS.md](docs/MELHORIAS.md)
 

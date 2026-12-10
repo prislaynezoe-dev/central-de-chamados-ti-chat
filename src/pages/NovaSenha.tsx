@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { Girando, MensagemErro, textoErro } from '../components/ui';
 import { api } from '../lib/api';
 import { useAviso } from '../lib/aviso';
+import { useSessao } from '../lib/sessao';
 
-export default function NovaSenha() {
+export default function NovaSenha({ obrigatoria = false }: { obrigatoria?: boolean }) {
+  const { usuario, recarregar } = useSessao();
   const [senha, setSenha] = useState('');
   const [confirma, setConfirma] = useState('');
   const [erro, setErro] = useState('');
@@ -19,7 +21,8 @@ export default function NovaSenha() {
     setEnviando(true);
     try {
       await api.definirNovaSenha(senha);
-      aviso('Senha nova criada!');
+      await recarregar();
+      aviso('Senha nova salva! Use ela da próxima vez que entrar.');
       navegar('/');
     } catch (e) {
       setErro(textoErro(e));
@@ -31,7 +34,12 @@ export default function NovaSenha() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <form onSubmit={aoEnviar} className="cartao flex w-full max-w-md flex-col gap-4 p-6" noValidate>
-        <h1 className="text-2xl font-bold">Criar senha nova</h1>
+        <h1 className="text-2xl font-bold">{obrigatoria ? 'Crie a sua senha' : usuario ? 'Trocar minha senha' : 'Criar senha nova'}</h1>
+        {obrigatoria && (
+          <p className="texto-suave">
+            Olá{usuario ? `, ${usuario.nome.split(' ')[0]}` : ''}! Você entrou com uma senha provisória. Crie agora uma senha só sua para continuar.
+          </p>
+        )}
         {erro && <MensagemErro erro={erro} />}
         <div>
           <label className="rotulo" htmlFor="s1">Senha nova (mínimo 8 caracteres)</label>
@@ -42,6 +50,11 @@ export default function NovaSenha() {
           <input id="s2" type="password" autoComplete="new-password" className="campo" value={confirma} onChange={(e) => setConfirma(e.target.value)} />
         </div>
         <button className="btn-primario" disabled={enviando}>{enviando && <Girando />}Salvar senha</button>
+        {obrigatoria ? (
+          <button type="button" className="btn-fantasma" onClick={async () => { await api.sair(); navegar('/'); }}>Sair</button>
+        ) : usuario && (
+          <button type="button" className="btn-fantasma" onClick={() => navegar(-1)}>Voltar</button>
+        )}
       </form>
     </div>
   );

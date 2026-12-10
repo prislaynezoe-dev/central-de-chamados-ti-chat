@@ -19,7 +19,7 @@ export interface Api {
   setores(): Promise<Setor[]>;
   equipeTI(): Promise<Usuario[]>;
   usuarios(): Promise<Usuario[]>;
-  atualizarUsuario(id: string, dados: Partial<Pick<Usuario, 'perfil' | 'setor_id' | 'ramal' | 'equipamento' | 'ativo' | 'pode_moderar'>>): Promise<void>;
+  atualizarUsuario(id: string, dados: Partial<Pick<Usuario, 'perfil' | 'setor_id' | 'ramal' | 'equipamento' | 'ativo' | 'pode_moderar' | 'trocar_senha'>>): Promise<void>;
 
   meusChamados(): Promise<Chamado[]>;
   todosChamados(): Promise<Chamado[]>;

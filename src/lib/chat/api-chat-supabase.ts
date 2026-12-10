@@ -68,6 +68,27 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (data ?? []).map((p: any) => ({ id: p.id, nome: p.nome, ramal: p.ramal, setor_nome: p.setor?.nome ?? null }));
     },
+    async grupos() {
+      const { data, error } = await sb.from('canais').select('id, nome, descricao, somente_leitura').eq('tipo', 'grupo').eq('arquivado', false).order('nome');
+      if (error) erroAmigavel(error);
+      return data ?? [];
+    },
+    async membrosGrupo(id) {
+      const { data, error } = await sb.rpc('membros_grupo', { p_id: id });
+      if (error) erroAmigavel(error);
+      return data ?? [];
+    },
+    async salvarGrupo(d) {
+      const { data, error } = await sb.rpc('salvar_grupo', {
+        p_id: d.id, p_nome: d.nome, p_descricao: d.descricao, p_so_gestores: d.soGestores, p_membros: d.membros, p_gestores: d.gestores,
+      });
+      if (error) erroAmigavel(error);
+      return data as number;
+    },
+    async arquivarGrupo(id) {
+      const { error } = await sb.rpc('arquivar_grupo', { p_id: id });
+      if (error) erroAmigavel(error);
+    },
     async urlAnexo(path) {
       const c = cacheUrls.get(path);
       if (c && c.expira > Date.now()) return c.url;

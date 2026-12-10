@@ -61,6 +61,7 @@ export default function Pessoas() {
                 <th scope="col" className="px-3 py-2">Equipamento</th>
                 <th scope="col" className="px-3 py-2">Perfil</th>
                 <th scope="col" className="px-3 py-2" title="Pode remover mensagens inadequadas no chat">Moderador do chat</th>
+                <th scope="col" className="px-3 py-2" title="Depois de definir uma senha provisória no Supabase, marque para a pessoa criar uma senha nova ao entrar">Pedir senha nova</th>
                 <th scope="col" className="px-3 py-2">Ativo</th>
               </tr>
             </thead>
@@ -93,6 +94,10 @@ export default function Pessoas() {
                     <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={!!u.pode_moderar || u.perfil === 'admin'} disabled={u.perfil === 'admin'}
                       aria-label={`${u.nome} é moderador do chat`} title={u.perfil === 'admin' ? 'Administradores já moderam o chat' : undefined}
                       onChange={(e) => salvar(u, { pode_moderar: e.target.checked }, e.target.checked ? 'Agora pode moderar o chat.' : 'Não modera mais o chat.')} />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={!!u.trocar_senha} aria-label={`${u.nome} precisa criar senha nova`}
+                      onChange={(e) => salvar(u, { trocar_senha: e.target.checked }, e.target.checked ? 'No próximo acesso, a pessoa vai criar uma senha nova.' : 'Pedido de senha nova cancelado.')} />
                   </td>
                   <td className="px-3 py-2">
                     <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={u.ativo} aria-label={`${u.nome} ativo`} onChange={(e) => salvar(u, { ativo: e.target.checked }, e.target.checked ? 'Pessoa reativada.' : 'Pessoa desativada.')} />

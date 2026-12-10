@@ -48,7 +48,7 @@ Pelo Supabase → **Table Editor**:
 | Quero… | Como |
 |---|---|
 | Criar um canal para todos | Tabela `canais` → **Insert row**: `nome` (ex.: `projetos`), `descricao`, `tipo` = `geral`, `privado` = false. Todo mundo entra sozinho. |
-| Criar um canal só para algumas pessoas | Tabela `canais`: `tipo` = `grupo`. Depois, na tabela `canal_membros`, adicione uma linha para cada pessoa (`canal_id`, `usuario_id`). |
+| Criar um grupo só para algumas pessoas (ou de avisos, em que só gestores escrevem) | No app, em **Comunicação → Grupos** (só administradores). Veja docs/ATUALIZACAO-V4.md. |
 | Arquivar um canal | Tabela `canais` → `arquivado` = true. Ele some da lista, mas o histórico fica guardado. |
 | Deixar um canal só de leitura | `somente_leitura` = true (só a Diretoria e os administradores postam). |
 | Criar um setor novo | Tabela `setores`. O canal do setor é criado automaticamente. |

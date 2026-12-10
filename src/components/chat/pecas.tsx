@@ -1,4 +1,4 @@
-import { FileText, Hash, Megaphone } from 'lucide-react';
+import { FileText, Hash, Megaphone, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
 import type { ConversaChat, MensagemChat } from '../../lib/chat/tipos';
@@ -32,7 +32,7 @@ export function Avatar({ id, nome, online, tamanho = 'md' }: { id: string; nome:
 }
 
 export function IconeCanal({ c }: { c: ConversaChat }) {
-  const I = c.somente_leitura ? Megaphone : Hash;
+  const I = c.somente_leitura ? Megaphone : c.tipo === 'grupo' ? Users : Hash;
   return (
     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300" aria-hidden>
       <I className="h-5 w-5" />

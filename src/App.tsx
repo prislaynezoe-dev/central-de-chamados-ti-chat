@@ -20,7 +20,10 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/nova-senha" element={<NovaSenha />} />
-        {!usuario ? (
+        {usuario?.trocar_senha ? (
+          // senha provisória: antes de qualquer coisa, a pessoa cria a senha dela
+          <Route path="*" element={<NovaSenha obrigatoria />} />
+        ) : !usuario ? (
           <Route path="*" element={<Entrar />} />
         ) : (
           <>

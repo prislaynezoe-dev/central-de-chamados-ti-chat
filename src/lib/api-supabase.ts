@@ -112,7 +112,12 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
     },
     async definirNovaSenha(senha) {
       const { error } = await sb.auth.updateUser({ password: senha });
-      if (error) erroAmigavel(error);
+      if (error) {
+        if (/should be different/i.test(error.message)) throw new Error('A senha nova precisa ser diferente da atual.');
+        if (/weak|at least/i.test(error.message)) throw new Error('Essa senha é fraca demais. Use pelo menos 8 caracteres, misturando letras e números.');
+        erroAmigavel(error);
+      }
+      await sb.rpc('senha_trocada'); // tira o aviso de "senha provisória" (se a atualização 4 do banco já foi rodada)
     },
     async sair() {
       await sb.auth.signOut();

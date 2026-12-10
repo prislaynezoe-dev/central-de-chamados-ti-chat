@@ -135,6 +135,7 @@ export function idSessaoDemo() {
 export function resetarDemo() {
   localStorage.removeItem(CHAVE);
   localStorage.removeItem('central-chamados-chat-v1');
+  localStorage.removeItem('central-chamados-chat-v2');
 }
 
 export function criarApiDemo(): Api {
