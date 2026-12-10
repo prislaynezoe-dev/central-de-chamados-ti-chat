@@ -60,7 +60,7 @@ export default function Inicio() {
       {erro && <MensagemErro erro={erro} aoTentarDeNovo={carregar} />}
       {!chamados && !erro && <Carregando />}
       {chamados && ativos.length === 0 && (
-        <EstadoVazio titulo="Tudo certo por aqui! Nenhum chamado aberto 🎉" texto="Se algo der errado com o computador, internet ou sistemas, é só tocar no botão acima." />
+        <EstadoVazio titulo="Tudo certo por aqui! Nenhum chamado aberto" texto="Se algo der errado com o computador, internet ou sistemas, é só tocar no botão acima." />
       )}
       <ul className="flex flex-col gap-3">
         {ativos.map((c) => <ItemChamado key={c.id} c={c} />)}

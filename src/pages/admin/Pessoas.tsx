@@ -6,7 +6,12 @@ import { api } from '../../lib/api';
 import { useAviso } from '../../lib/aviso';
 import type { Perfil, Setor, Usuario } from '../../lib/types';
 
-const PERFIS: [Perfil, string][] = [['colaborador', 'Colaborador'], ['atendente', 'Atendente (T.I.)'], ['admin', 'Administrador']];
+/** Os 4 perfis que a empresa usa. "Diretoria e gestores" = colaborador que publica no #avisos. */
+type PerfilTela = 'admin' | 'gestor' | 'ti' | 'colaborador';
+const PERFIS: [PerfilTela, string][] = [['admin', 'Admin (acesso total)'], ['gestor', 'Diretoria e gestores'], ['ti', 'T.I.'], ['colaborador', 'Colaborador']];
+const perfilTela = (u: Usuario): PerfilTela => (u.perfil === 'admin' ? 'admin' : u.perfil === 'atendente' ? 'ti' : u.gestor ? 'gestor' : 'colaborador');
+const paraBanco = (p: PerfilTela): { perfil: Perfil; gestor: boolean } =>
+  p === 'admin' ? { perfil: 'admin', gestor: false } : p === 'ti' ? { perfil: 'atendente', gestor: false } : { perfil: 'colaborador', gestor: p === 'gestor' };
 
 export default function Pessoas() {
   const [pessoas, setPessoas] = useState<Usuario[] | null>(null);
@@ -42,7 +47,7 @@ export default function Pessoas() {
   return (
     <Layout largo>
       <h1 className="text-3xl font-bold tracking-tight">Pessoas</h1>
-      <p className="mb-6 mt-1 texto-suave">Quem entra pela primeira vez com a conta Microsoft aparece aqui como Colaborador. Ajuste setor, ramal, equipamento e perfil.</p>
+      <p className="mb-6 mt-1 texto-suave texto-corrido">Cada pessoa aparece aqui depois do primeiro acesso, já com os dados da planilha. Ajuste setor, ramal, equipamento e perfil quando precisar. Perfis: Admin tem acesso total; Diretoria e gestores publicam no #avisos; T.I. atende os chamados; Colaborador abre chamados e usa o chat.</p>
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
         <label htmlFor="busca-pessoas" className="sr-only">Buscar pessoa</label>
@@ -86,7 +91,7 @@ export default function Pessoas() {
                   </td>
                   <td className="px-3 py-2">
                     <label className="sr-only" htmlFor={`perfil-${u.id}`}>Perfil de {u.nome}</label>
-                    <select id={`perfil-${u.id}`} className="campo py-2" value={u.perfil} onChange={(e) => salvar(u, { perfil: e.target.value as Perfil }, 'Perfil alterado.')}>
+                    <select id={`perfil-${u.id}`} className="campo min-w-[13.5rem] py-2" value={perfilTela(u)} onChange={(e) => salvar(u, paraBanco(e.target.value as PerfilTela), 'Perfil alterado.')}>
                       {PERFIS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                     </select>
                   </td>

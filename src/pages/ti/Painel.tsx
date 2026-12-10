@@ -169,7 +169,7 @@ export default function Painel() {
         {erro && <MensagemErro erro={erro} aoTentarDeNovo={carregar} />}
         {!chamados && !erro && <Carregando />}
         {chamados && filtrados.length === 0 && (
-          <EstadoVazio titulo={fStatus === 'ativos' && !busca ? 'Fila zerada! Nenhum chamado pendente 🎉' : 'Nenhum chamado com esses filtros.'} texto={fStatus === 'ativos' && !busca ? undefined : 'Tente limpar a busca ou escolher outro filtro.'} />
+          <EstadoVazio titulo={fStatus === 'ativos' && !busca ? 'Fila zerada! Nenhum chamado pendente' : 'Nenhum chamado com esses filtros.'} texto={fStatus === 'ativos' && !busca ? undefined : 'Tente limpar a busca ou escolher outro filtro.'} />
         )}
 
         {filtrados.length > 0 && (

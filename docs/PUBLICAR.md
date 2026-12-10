@@ -22,7 +22,7 @@ Você vai criar 4 contas: **Supabase** (banco e login), **Microsoft Entra** (já
 No portal https://entra.microsoft.com (com uma conta administradora do Microsoft 365):
 
 1. **Identidade → Aplicativos → Registros de aplicativo → Novo registro**.
-   - Nome: `Central de Ajuda T.I.`
+   - Nome: `ELO`
    - Tipos de conta: **Somente contas deste diretório organizacional** (só gente da empresa).
    - URI de redirecionamento: tipo **Web**, valor `https://SEU-PROJETO.supabase.co/auth/v1/callback` (troque SEU-PROJETO pelo endereço do passo 1.5).
 2. Na página do aplicativo, copie a **ID do aplicativo (cliente)** e a **ID do diretório (locatário)**.
@@ -63,7 +63,7 @@ Sem GitHub? Rode `npm run build` e arraste a pasta `dist` em https://app.netlify
    ```bash
    npx supabase login
    npx supabase link --project-ref SEU-PROJETO
-   npx supabase secrets set RESEND_API_KEY=re_xxx EMAIL_REMETENTE="Central de Ajuda T.I. <ti@suaempresa.com.br>" EMAIL_TI=ti@suaempresa.com.br APP_URL=https://SEU-SITE WEBHOOK_SECRET=invente-uma-senha-longa
+   npx supabase secrets set RESEND_API_KEY=re_xxx EMAIL_REMETENTE="ELO <ti@suaempresa.com.br>" EMAIL_TI=ti@suaempresa.com.br APP_URL=https://SEU-SITE WEBHOOK_SECRET=invente-uma-senha-longa
    npx supabase functions deploy notificar --no-verify-jwt
    ```
    `EMAIL_TI` recebe o aviso de cada chamado novo (pode ser uma lista/grupo do Microsoft 365).

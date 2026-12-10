@@ -30,7 +30,7 @@ export default function Chat() {
                 <MessagesSquare className="h-8 w-8" aria-hidden />
               </span>
               <p className="text-xl font-semibold">Olá, {usuario ? primeiroNome(usuario.nome) : ''}! Com quem vamos falar?</p>
-              <p className="max-w-sm texto-suave">Escolha uma conversa à esquerda ou busque um colega pelo nome para mandar uma mensagem direta.</p>
+              <p className="max-w-sm texto-suave texto-corrido-centro">Escolha uma conversa à esquerda ou busque um colega pelo nome para mandar uma mensagem direta.</p>
             </div>
           )}
         </main>

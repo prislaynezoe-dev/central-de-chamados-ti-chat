@@ -77,7 +77,7 @@ export default function NovoChamado() {
           </span>
           <h1 className="text-2xl font-bold" role="status">Recebemos seu pedido!</h1>
           <p className="text-lg">Protocolo <strong>#{criado.protocolo}</strong></p>
-          <p className="max-w-sm texto-suave">
+          <p className="max-w-sm texto-suave texto-corrido-centro">
             {criado.prioridade === 'alta'
               ? 'Como você está parado, seu pedido foi para o topo da fila.'
               : 'A T.I. vai olhar em breve. Você recebe um e-mail a cada novidade.'}
@@ -157,7 +157,7 @@ export default function NovoChamado() {
           </div>
 
           {sugestoes.map((a) => (
-            <ArtigoAjuda key={a.id} artigo={a} aoResolver={() => { aviso('Que bom que deu certo! 🎉'); navegar('/'); }} />
+            <ArtigoAjuda key={a.id} artigo={a} aoResolver={() => { aviso('Que bom que deu certo!'); navegar('/'); }} />
           ))}
 
           <div>

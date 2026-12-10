@@ -57,7 +57,7 @@ export function GerenciarGrupos({ aoFechar, aoAbrir, grupoInicial }: { aoFechar:
   return (
     <Janela titulo="Grupos" aoFechar={aoFechar}>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        <p className="mb-4 text-[15px] texto-suave">
+        <p className="mb-4 text-[15px] texto-suave texto-corrido">
           Crie grupos com as pessoas que você escolher. Marque “Só gestores enviam” para grupos de avisos: os demais participantes só leem.
         </p>
         <button className="btn-primario mb-4 w-full" onClick={() => setEditando('novo')}>

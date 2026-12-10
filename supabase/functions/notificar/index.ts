@@ -5,7 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const APP_URL = (Deno.env.get('APP_URL') ?? '').replace(/\/$/, '');
-const REMETENTE = Deno.env.get('EMAIL_REMETENTE') ?? 'Central de Ajuda T.I. <onboarding@resend.dev>';
+const REMETENTE = Deno.env.get('EMAIL_REMETENTE') ?? 'ELO <onboarding@resend.dev>';
 const EMAIL_TI = Deno.env.get('EMAIL_TI') ?? '';
 
 const STATUS: Record<string, string> = {
@@ -40,12 +40,12 @@ function html(titulo: string, corpo: string, ch: Chamado) {
   const link = `${APP_URL}/chamados/${ch.id}`;
   return `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F7F8FA;font-family:Inter,Segoe UI,Arial,sans-serif;color:#1F2937">
   <div style="max-width:520px;margin:0 auto;padding:32px 20px">
-    <p style="margin:0 0 16px;font-weight:700;color:#155E75">Central de Ajuda T.I.</p>
+    <p style="margin:0 0 16px;font-weight:700;color:#0A2A66;letter-spacing:.08em">ELO</p>
     <div style="background:#fff;border-radius:16px;padding:24px">
       <h1 style="margin:0 0 8px;font-size:20px">${titulo}</h1>
       <p style="margin:0 0 16px;font-size:16px;line-height:1.5">${corpo}</p>
       <p style="margin:0 0 20px;font-size:14px;color:#4B5563">Protocolo #${ch.protocolo} · ${escapar(ch.descricao.slice(0, 120))}</p>
-      <a href="${link}" style="display:inline-block;background:#0E7490;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px">Ver chamado</a>
+      <a href="${link}" style="display:inline-block;background:#1D4ED8;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px">Ver chamado</a>
     </div>
     <p style="margin:16px 0 0;font-size:12px;color:#6B7280">Você recebeu este e-mail porque participa deste chamado.</p>
   </div></body></html>`;
@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
         html(`${escapar(ch.solicitante?.nome ?? '')} respondeu`, `“${trecho}”`, ch));
     } else {
       await enviar(ch.solicitante?.email, `${prefixo} Nova mensagem da T.I.`,
-        html(`${escapar(autor?.nome ?? 'Central de Ajuda')} escreveu no seu chamado`, `“${trecho}”`, ch));
+        html(`${escapar(autor?.nome ?? 'ELO')} escreveu no seu chamado`, `“${trecho}”`, ch));
     }
   }
 

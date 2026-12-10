@@ -1,10 +1,11 @@
-import { Headphones, Inbox, KeyRound, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
+import { Inbox, KeyRound, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { resetarDemo } from '../lib/api-demo';
 import { useSessao } from '../lib/sessao';
 import { alternarTema, temaEscuro } from '../lib/tema';
+import { MarcaComNome } from './Marca';
 import { Modulos } from './Modulos';
 
 export function Layout({ children, largo = false }: { children: ReactNode; largo?: boolean }) {
@@ -14,14 +15,14 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
 
   const itemMenu = ({ isActive }: { isActive: boolean }) =>
     `inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-[15px] font-semibold transition ${
-      isActive ? 'bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300' : 'text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+      isActive ? 'bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300' : 'text-slate-600 hover:bg-slate-100 hover:text-tinta dark:text-slate-300 dark:hover:bg-slate-800'
     }`;
 
   return (
     <div className="min-h-screen pb-16 md:pb-0 md:pl-[88px]">
       <Modulos />
       {api.modo === 'demo' && (
-        <div className="bg-brand-800 px-4 py-2 text-center text-sm text-white">
+        <div className="bg-marinho px-4 py-2 text-center text-sm text-white">
           Modo demonstração: os dados ficam só neste navegador.{' '}
           <button
             className="font-semibold underline underline-offset-2"
@@ -33,11 +34,9 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
       )}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
         <div className={`mx-auto flex flex-wrap items-center gap-2 px-4 py-2 ${largo ? 'max-w-7xl' : 'max-w-3xl'}`}>
-          <Link to="/" className="mr-auto flex items-center gap-2 rounded-xl py-1 pr-2 font-bold text-brand-700 dark:text-brand-300">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white dark:bg-brand-400 dark:text-slate-900 md:hidden">
-              <Headphones className="h-5 w-5" aria-hidden />
-            </span>
-            <span className="hidden sm:inline">Central de Ajuda T.I.</span>
+          <Link to="/" className="mr-auto flex items-center gap-2 rounded-xl py-1 pr-2">
+            <span className="md:hidden"><MarcaComNome altura={30} /><MarcaComNome negativo altura={30} className="hidden dark:block" /></span>
+            <span className="hidden text-[13px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 md:inline">Ajuda T.I.</span>
           </Link>
           <nav className="flex flex-wrap items-center gap-1" aria-label="Menu principal">
             {ehTI && (

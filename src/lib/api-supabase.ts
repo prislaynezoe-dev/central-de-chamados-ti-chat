@@ -173,7 +173,7 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
       const comentarios: Comentario[] = await Promise.all(
         (com.data ?? []).map(async (r: any) => ({
           id: r.id, chamado_id: r.chamado_id, autor_id: r.autor_id,
-          autor_nome: r.autor?.nome ?? 'Central de Ajuda',
+          autor_nome: r.autor?.nome ?? 'ELO',
           autor_eh_ti: r.autor_id !== chamado.solicitante_id,
           texto: r.texto, interno: r.interno, anexo_url: await assinar(r.anexo_path), criado_em: r.criado_em,
         })),

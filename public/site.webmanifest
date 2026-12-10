@@ -1,0 +1,1 @@
+{ "name": "ELO", "short_name": "ELO", "icons": [{ "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" }], "theme_color": "#0A2A66", "background_color": "#0A2A66", "display": "standalone", "start_url": "/" }

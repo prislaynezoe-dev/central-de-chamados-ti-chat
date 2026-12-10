@@ -4,15 +4,18 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
-      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Onest', 'system-ui', 'sans-serif'] },
       colors: {
-        brand: { 50: '#ECFEFF', 100: '#CFFAFE', 300: '#67E8F9', 400: '#22D3EE', 600: '#0E7490', 700: '#155E75', 800: '#164E63' },
-        fundo: '#F7F8FA',
-        tinta: '#1F2937',
+        brand: { 50: '#EEF3FF', 100: '#DCE6FE', 300: '#93B2FA', 400: '#6A95F7', 600: '#1D4ED8', 700: '#1A40B0', 800: '#0A2A66' },
+        marinho: '#0A2A66',
+        ciano: { 50: '#ECFEFF', 400: '#22D3EE', 500: '#06B6D4', 600: '#0891B2' },
+        fundo: '#F3F5F9',
+        tinta: '#0B1736',
+        linha: '#E2E7F0',
       },
-      borderRadius: { xl: '12px', '2xl': '16px', '3xl': '20px' },
+      borderRadius: { xl: '10px', '2xl': '14px', '3xl': '18px' },
       boxShadow: {
-        suave: '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(15,23,42,0.05)',
+        suave: '0 1px 2px rgba(10,42,102,0.06), 0 4px 16px -4px rgba(10,42,102,0.08)',
       },
       keyframes: {
         surgir: { '0%': { opacity: '0', transform: 'translateY(6px)' }, '100%': { opacity: '1', transform: 'none' } },

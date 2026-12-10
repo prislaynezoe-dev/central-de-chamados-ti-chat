@@ -9,7 +9,7 @@ declare
     -- e-mail, nome, setor, perfil, ramal, equipamento
     ['rafael.ti@demo.local',     'Rafael Moreira',    'T.I.',        'admin',       '200', 'Notebook Dell Latitude · PAT-0001'],
     ['lucas.ti@demo.local',      'Lucas Andrade',     'Diretoria',   'atendente',   '201', 'Notebook Lenovo ThinkPad · PAT-0002'],
-    ['hardware@demo.local',      'Suporte Hardware (terceirizado)', 'T.I.', 'atendente', null, null],
+    ['redes@demo.local',      'Suporte Redes (Deivid)', 'T.I.', 'atendente', null, null],
     ['mariana.fiscal@demo.local','Mariana Souza',     'Fiscal',      'colaborador', '214', 'Desktop HP ProDesk · PAT-0114'],
     ['carlos.fiscal@demo.local', 'Carlos Mendes',     'Fiscal',      'colaborador', '215', 'Desktop HP ProDesk · PAT-0115'],
     ['ana.contabil@demo.local',  'Ana Carvalho',      'Contábil',    'colaborador', '221', 'Desktop Dell OptiPlex · PAT-0121'],
@@ -96,14 +96,14 @@ begin
 end $$;
 
 select pg_temp.demo_chamado('carlos.fiscal@demo.local', 'Sistemas', 'Sistema fiscal não abre, aparece uma mensagem de erro e fecha', 'parado', 1.5, 'aberto');
-select pg_temp.demo_chamado('juliana.dp@demo.local', 'Computador', 'Monitor piscando o tempo todo', 'atrapalha', 3, 'aberto', 'hardware@demo.local');
+select pg_temp.demo_chamado('juliana.dp@demo.local', 'Computador', 'Monitor piscando o tempo todo', 'atrapalha', 3, 'aberto', 'redes@demo.local');
 select pg_temp.demo_chamado('mariana.fiscal@demo.local', 'Internet / Wi-Fi', 'O wi-fi caiu na sala do Fiscal', 'atrapalha', 1, 'em_atendimento', 'rafael.ti@demo.local', null, 'Oi, Mariana! Já estou vendo o roteador da sua sala.');
 select pg_temp.demo_chamado('patricia.atend@demo.local', 'Telefone / Ramal', 'Ramal 250 sem sinal desde cedo', 'atrapalha', 9, 'aberto');
 select pg_temp.demo_chamado('bruno.fin@demo.local', 'Acesso / Senha', 'Esqueci a senha do e-mail', 'consigo', 20, 'aguardando', 'rafael.ti@demo.local', null, 'Bruno, mandei um link de redefinição no seu celular. Consegue confirmar se chegou?');
 select pg_temp.demo_chamado('ana.contabil@demo.local', 'Sistemas', 'Instalar certificado digital do cliente novo no meu computador', 'atrapalha', 5, 'em_atendimento', 'lucas.ti@demo.local', null, 'Ana, passo aí às 14h para instalar.', 'Combinado, obrigada!');
 select pg_temp.demo_chamado('mariana.fiscal@demo.local', 'Acesso / Senha', 'Preciso de acesso à pasta do cliente novo na rede', 'consigo', 26, 'aguardando', 'rafael.ti@demo.local', null, 'Mariana, qual o nome exato do cliente? Assim crio a pasta certa.');
-select pg_temp.demo_chamado('joao.contabil@demo.local', 'Impressora', 'Impressora do Contábil com papel preso', 'atrapalha', 30, 'resolvido', 'hardware@demo.local', 3, 'Papel removido e rolete limpo. Pode testar?', 'Funcionou, valeu!');
-select pg_temp.demo_chamado('mariana.fiscal@demo.local', 'Impressora', 'Impressora não puxa o papel', 'atrapalha', 170, 'resolvido', 'hardware@demo.local', 3, 'Troquei o rolete de tração. Já está imprimindo.');
+select pg_temp.demo_chamado('joao.contabil@demo.local', 'Impressora', 'Impressora do Contábil com papel preso', 'atrapalha', 30, 'resolvido', 'redes@demo.local', 3, 'Papel removido e rolete limpo. Pode testar?', 'Funcionou, valeu!');
+select pg_temp.demo_chamado('mariana.fiscal@demo.local', 'Impressora', 'Impressora não puxa o papel', 'atrapalha', 170, 'resolvido', 'redes@demo.local', 3, 'Troquei o rolete de tração. Já está imprimindo.');
 select pg_temp.demo_chamado('helena.dir@demo.local', 'E-mail', 'Outlook não sincroniza no celular', 'atrapalha', 50, 'resolvido', 'lucas.ti@demo.local', 2, 'Reconfigurei a conta no aplicativo do Outlook.');
 select pg_temp.demo_chamado('carlos.fiscal@demo.local', 'Computador', 'Computador muito lento de manhã', 'consigo', 75, 'resolvido', 'rafael.ti@demo.local', 3, 'Removi programas que iniciavam junto com o Windows. Deve melhorar bastante.');
 select pg_temp.demo_chamado('juliana.dp@demo.local', 'Sistemas', 'Folha de pagamento travando ao gerar o eSocial', 'parado', 4, 'em_atendimento', 'rafael.ti@demo.local', null, 'Juliana, já acionei o suporte do sistema. Te aviso assim que tiver retorno.');

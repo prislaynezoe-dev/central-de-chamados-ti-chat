@@ -80,7 +80,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
         if (abertoRef.current === null || abertoRef.current !== m.canal_id) {
           const autor = pessoasRef.current.get(m.autor_id ?? '')?.nome.split(' ')[0] ?? 'Alguém';
           const onde = conv && conv.tipo !== 'direto' ? ` em ${conv.tipo === 'grupo' ? conv.nome : `#${conv.nome}`}` : '';
-          aviso(`${autor}${onde}: ${m.texto ? m.texto.slice(0, 60) : '📎 anexo'}`);
+          aviso(`${autor}${onde}: ${m.texto ? m.texto.slice(0, 60) : 'enviou um anexo'}`);
         }
       }
     });
@@ -92,7 +92,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
   const totalNaoLidas = useMemo(() => (conversas ?? []).filter((c) => !c.silenciado).reduce((t, c) => t + c.nao_lidas, 0), [conversas]);
 
   useEffect(() => {
-    document.title = totalNaoLidas ? `(${totalNaoLidas}) Central de Ajuda T.I.` : 'Central de Ajuda T.I.';
+    document.title = totalNaoLidas ? `(${totalNaoLidas}) ELO` : 'ELO';
   }, [totalNaoLidas]);
 
   const abrirCanal = useCallback((id: number | null) => {

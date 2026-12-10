@@ -25,7 +25,7 @@ const ehDiretoriaOuAdmin = (uid: string) =>
 function novoBanco(): Banco {
   const b: Banco = { canais: [], membros: [], mensagens: [], anexos: {}, ids: 1 };
   const geral = [
-    ['avisos', 'Comunicados oficiais da empresa. Só a Diretoria publica aqui.', true],
+    ['avisos', 'Comunicados oficiais da empresa. Só a Diretoria e os gestores publicam aqui.', true],
     ['geral', 'Assuntos de trabalho que interessam a todos.', false],
     ['social', 'Aniversários, cafés e conversas leves.', false],
   ] as const;
@@ -51,7 +51,7 @@ function novoBanco(): Banco {
   };
   msg(canal('avisos'), 'u-helena', 'Bom dia, pessoal! Lembrete: o prazo da DCTFWeb deste mês vence dia 15. Quem tiver pendência de cliente, avise o seu coordenador até quarta.', 1500);
   msg(canal('avisos'), 'u-helena', 'Na sexta-feira o escritório fecha às 16h por causa da confraternização de fim de ano. 🎄', 300);
-  msg(canal('geral'), 'u-rafael', 'Pessoal, a partir de hoje os pedidos para a T.I. são pela Central de Ajuda (aba ao lado). Fica tudo registrado e ninguém se perde no WhatsApp. 🙂', 1460);
+  msg(canal('geral'), 'u-rafael', 'Pessoal, a partir de hoje os pedidos para a T.I. são pelo ELO, na aba Ajuda T.I.. Fica tudo registrado e ninguém se perde no WhatsApp. 🙂', 1460);
   msg(canal('geral'), 'u-ana', 'Alguém sabe se o certificado do cliente Padaria Boa Vista já foi renovado?', 200);
   msg(canal('geral'), 'u-mariana', 'Foi sim, Ana! Renovamos semana passada. Está na pasta do cliente.', 190);
   msg(canal('social'), 'u-patricia', 'Hoje é aniversário do João do Contábil! 🎂 Bolo na copa às 15h.', 400);
@@ -123,7 +123,9 @@ function podePostar(b: Banco, c: Canal, uid: string) {
   if (!m || c.arquivado) return false;
   if (!c.somente_leitura) return true;
   if (m.papel === 'admin' || ehAdmin(uid)) return true;
-  return c.tipo === 'geral' && ehDiretoriaOuAdmin(uid);
+  if (c.tipo !== 'geral') return false;
+  const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; gestor?: boolean }[] };
+  return ehDiretoriaOuAdmin(uid) || !!banco.usuarios?.find((u) => u.id === uid)?.gestor;
 }
 function lerArquivo(f: File): Promise<string> {
   if (f.size > 2 * 1024 * 1024) return Promise.reject(new Error('No modo demonstração, envie arquivos de até 2 MB.'));

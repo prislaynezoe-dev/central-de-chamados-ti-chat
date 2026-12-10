@@ -217,7 +217,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
               )}
               {msgs.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center gap-2 py-16 text-center">
-                  <p className="text-lg font-semibold">{conversa.tipo === 'direto' ? `Comece a conversa com ${outro?.nome.split(' ')[0] ?? 'seu colega'} 👋` : 'Ninguém escreveu aqui ainda.'}</p>
+                  <p className="text-lg font-semibold">{conversa.tipo === 'direto' ? `Comece a conversa com ${outro?.nome.split(' ')[0] ?? 'seu colega'}` : 'Ninguém escreveu aqui ainda.'}</p>
                   <p className="texto-suave">{conversa.pode_postar ? 'Escreva sua mensagem lá embaixo e aperte Enter.' : ''}</p>
                 </div>
               )}
@@ -346,7 +346,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
           {conversa.somente_leitura
             ? conversa.tipo === 'grupo'
               ? 'Neste grupo, só os gestores enviam mensagens. Você recebe os avisos por aqui.'
-              : `Só a Diretoria publica em ${nomeConversa(conversa)}. Para comentar, use o #geral.`
+              : `Só a Diretoria e os gestores publicam em ${nomeConversa(conversa)}. Para comentar, use o #geral.`
             : 'Você não pode enviar mensagens nesta conversa.'}
         </p>
       )}

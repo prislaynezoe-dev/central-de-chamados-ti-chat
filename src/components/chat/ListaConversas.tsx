@@ -50,9 +50,9 @@ export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
   }
 
   function prévia(c: ConversaChat) {
-    if (!c.ultima_em) return c.tipo === 'direto' ? 'Diga oi! 👋' : c.descricao;
+    if (!c.ultima_em) return c.tipo === 'direto' ? 'Diga oi!' : c.descricao;
     const autor = c.ultima_autor_id === usuario?.id ? 'Você' : c.tipo === 'direto' ? '' : pessoas.get(c.ultima_autor_id ?? '')?.nome.split(' ')[0] ?? '';
-    const texto = c.ultima_texto || (c.ultima_anexo ? '📎 Anexo' : '');
+    const texto = c.ultima_texto || (c.ultima_anexo ? 'Anexo' : '');
     return autor ? `${autor}: ${texto}` : texto;
   }
 

@@ -1,4 +1,4 @@
-# Central de Ajuda T.I. + Comunicação
+# ELO: Ajuda T.I. + Comunicação
 
 Dois módulos no mesmo app, com o mesmo login:
 
@@ -74,6 +74,9 @@ O link **"Restaurar dados de exemplo"** no topo volta tudo ao início.
 - **Publicar de verdade:** [docs/PUBLICAR.md](docs/PUBLICAR.md)
 - **Ativar o chat:** [docs/CHAT.md](docs/CHAT.md)
 - **Novidades da v4 (grupos e senha provisória):** [docs/ATUALIZACAO-V4.md](docs/ATUALIZACAO-V4.md)
+- **Novidades da v5 (gestores no #avisos):** [docs/ATUALIZACAO-V5.md](docs/ATUALIZACAO-V5.md)
+- **Novidades da v6 (login, perfis e visual):** [docs/ATUALIZACAO-V6.md](docs/ATUALIZACAO-V6.md)
+- **Novidades da v7 (ELO):** [docs/ATUALIZACAO-V7.md](docs/ATUALIZACAO-V7.md)
 - **Manutenção do dia a dia:** [docs/MANUTENCAO.md](docs/MANUTENCAO.md)
 - **Melhorias sugeridas (fases 2 e 3):** [docs/MELHORIAS.md](docs/MELHORIAS.md)
 

@@ -25,6 +25,8 @@ export interface Usuario {
   equipamento: string | null;
   ativo: boolean;
   pode_moderar?: boolean;
+  /** Gestor: publica no #avisos junto com a Diretoria */
+  gestor?: boolean;
   /** true = entrou com senha provisória e precisa criar a dela */
   trocar_senha?: boolean;
 }

@@ -57,7 +57,7 @@ export function Avaliacao({ chamadoId, aoAvaliar, aoReabrir }: { chamadoId: numb
           <button className="btn-primario self-start" onClick={enviar} disabled={enviando}>{enviando && <Girando />}Enviar avaliação</button>
         </div>
       )}
-      <p className="mt-4 text-[15px] texto-suave">
+      <p className="mt-4 text-[15px] texto-suave texto-corrido">
         O problema continua?{' '}
         <button className="link" onClick={aoReabrir}>Reabrir chamado</button>
       </p>

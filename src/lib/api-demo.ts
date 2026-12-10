@@ -221,7 +221,7 @@ export function criarApiDemo(): Api {
       const nome = (uid: string | null) => b.usuarios.find((x) => x.id === uid)?.nome ?? null;
       const comentarios: Comentario[] = b.comentarios
         .filter((c) => c.chamado_id === id && (ehTI(u) || !c.interno))
-        .map((c) => ({ ...c, autor_nome: nome(c.autor_id) ?? 'Central de Ajuda', autor_eh_ti: c.autor_id !== ch.solicitante_id }));
+        .map((c) => ({ ...c, autor_nome: nome(c.autor_id) ?? 'ELO', autor_eh_ti: c.autor_id !== ch.solicitante_id }));
       const eventos: Evento[] = b.eventos.filter((e) => e.chamado_id === id).map((e) => ({ ...e, autor_nome: nome(e.autor_id) }));
       return { chamado: expandir(b, ch), comentarios, eventos };
     },

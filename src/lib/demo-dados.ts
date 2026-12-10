@@ -20,7 +20,7 @@ export const USUARIOS: Usuario[] = (
   [
     ['u-rafael', 'Rafael Moreira', 'rafael.ti@demo.local', 'T.I.', 'admin', '200', 'Notebook Dell Latitude · PAT-0001'],
     ['u-lucas', 'Lucas Andrade', 'lucas.ti@demo.local', 'Diretoria', 'atendente', '201', 'Notebook Lenovo ThinkPad · PAT-0002'],
-    ['u-hw', 'Suporte Hardware (terceirizado)', 'hardware@demo.local', 'T.I.', 'atendente', null, null],
+    ['u-hw', 'Suporte Redes (Deivid)', 'redes@demo.local', 'T.I.', 'atendente', null, null],
     ['u-mariana', 'Mariana Souza', 'mariana.fiscal@demo.local', 'Fiscal', 'colaborador', '214', 'Desktop HP ProDesk · PAT-0114'],
     ['u-carlos', 'Carlos Mendes', 'carlos.fiscal@demo.local', 'Fiscal', 'colaborador', '215', 'Desktop HP ProDesk · PAT-0115'],
     ['u-ana', 'Ana Carvalho', 'ana.contabil@demo.local', 'Contábil', 'colaborador', '221', 'Desktop Dell OptiPlex · PAT-0121'],

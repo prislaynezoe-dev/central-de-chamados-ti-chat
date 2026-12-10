@@ -46,7 +46,7 @@ export function EstadoVazio({ titulo, texto, acao }: { titulo: string; texto?: s
   return (
     <div className="cartao flex flex-col items-center gap-2 px-6 py-12 text-center animate-surgir">
       <p className="text-xl font-semibold">{titulo}</p>
-      {texto && <p className="max-w-sm texto-suave">{texto}</p>}
+      {texto && <p className="max-w-sm texto-suave texto-corrido-centro">{texto}</p>}
       {acao && <div className="mt-3">{acao}</div>}
     </div>
   );

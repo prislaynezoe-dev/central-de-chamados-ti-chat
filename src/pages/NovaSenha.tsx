@@ -36,7 +36,7 @@ export default function NovaSenha({ obrigatoria = false }: { obrigatoria?: boole
       <form onSubmit={aoEnviar} className="cartao flex w-full max-w-md flex-col gap-4 p-6" noValidate>
         <h1 className="text-2xl font-bold">{obrigatoria ? 'Crie a sua senha' : usuario ? 'Trocar minha senha' : 'Criar senha nova'}</h1>
         {obrigatoria && (
-          <p className="texto-suave">
+          <p className="texto-suave texto-corrido">
             Olá{usuario ? `, ${usuario.nome.split(' ')[0]}` : ''}! Você entrou com uma senha provisória. Crie agora uma senha só sua para continuar.
           </p>
         )}

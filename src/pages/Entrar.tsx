@@ -1,5 +1,5 @@
-import { Headphones } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { MarcaComNome } from '../components/Marca';
 import { Girando, MensagemErro, textoErro } from '../components/ui';
 import { api } from '../lib/api';
 import { USUARIOS } from '../lib/demo-dados';
@@ -9,7 +9,7 @@ const SETOR_DEMO: Record<string, string> = {
   'u-mariana': 'Colaboradora do Fiscal',
   'u-carlos': 'Colaborador do Fiscal',
   'u-rafael': 'T.I. interna (administrador)',
-  'u-hw': 'Terceirizado de hardware',
+  'u-hw': 'Suporte de redes',
 };
 
 function IconeMicrosoft() {
@@ -63,17 +63,47 @@ export default function Entrar() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md animate-surgir">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-suave dark:bg-brand-400 dark:text-slate-900">
-            <Headphones className="h-7 w-7" aria-hidden />
-          </span>
-          <h1 className="text-3xl font-bold tracking-tight">Central de Ajuda T.I.</h1>
-          <p className="texto-suave">Peça ajuda à T.I. em poucos segundos e acompanhe tudo por aqui.</p>
+    <div className="grid min-h-screen bg-white dark:bg-slate-900 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      {/* Faixa da marca: no computador ocupa a lateral; no celular vira um cabeçalho */}
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-marinho px-7 py-8 text-white md:px-14 md:py-12">
+        {/* Elos grandes ao fundo, como textura da marca */}
+        <svg className="pointer-events-none absolute -bottom-24 -right-28 h-[420px] w-[620px] opacity-[0.10] md:-bottom-16 md:h-[520px] md:w-[760px]" viewBox="0 0 76 52" aria-hidden>
+          <polygon points="12,12 34,12 43,21 43,31 34,40 12,40 3,31 3,21" fill="none" stroke="#fff" strokeWidth="3.5" />
+          <polygon points="42,12 64,12 73,21 73,31 64,40 42,40 33,31 33,21" fill="none" stroke="#22D3EE" strokeWidth="3.5" />
+        </svg>
+        <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-brand-600/40 blur-3xl" aria-hidden />
+
+        <div className="relative">
+          <MarcaComNome negativo altura={56} className="-ml-2" />
         </div>
 
-        <div className="cartao flex flex-col gap-4 p-6">
+        <div className="relative mt-10 max-w-lg md:mt-0">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.22em] text-ciano-400">Central de Ajuda T.I. · Comunicação</p>
+          <h1 className="mt-3 text-[30px] font-bold leading-[1.1] tracking-tight md:text-[46px]">
+            Tudo o que conecta a equipe, <span className="text-ciano-400">num só lugar.</span>
+          </h1>
+          <p className="texto-corrido mt-5 text-[16px] leading-relaxed text-white/75 md:text-[17px]">
+            Peça ajuda à T.I. em poucos segundos, acompanhe cada etapa do seu chamado, receba os avisos da empresa e converse com os colegas.
+          </p>
+          <ul className="mt-8 hidden gap-3 md:grid md:grid-cols-3">
+            {[['Chamados', 'com prazo e histórico'], ['Comunicação', 'canais e conversas'], ['Avisos', 'direto da gestão']].map(([t, d]) => (
+              <li key={t} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                <span className="block text-[15px] font-semibold">{t}</span>
+                <span className="block text-[13px] text-white/60">{d}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative mt-8 hidden text-[13px] text-white/50 md:block">Uso interno · acesso restrito aos colaboradores</p>
+      </aside>
+
+      <main className="flex items-center justify-center px-4 py-10 md:px-10">
+      <div className="w-full max-w-md animate-surgir">
+        <h2 className="mb-1 text-[28px] font-bold tracking-tight">Boas-vindas ao ELO</h2>
+        <p className="texto-suave texto-corrido mb-6">Use o e-mail da empresa e a senha que a T.I. passou para você.</p>
+
+        <div className="flex flex-col gap-4">
           {erro && <MensagemErro erro={erro} />}
 
           {modo === 'inicio' && (
@@ -89,7 +119,7 @@ export default function Entrar() {
           {modo === 'recuperado' && (
             <>
               <p className="text-lg font-semibold">Pronto! Confira seu e-mail.</p>
-              <p className="texto-suave">Se o endereço {email} estiver cadastrado, você vai receber um link para criar uma senha nova. Pode levar alguns minutos.</p>
+              <p className="texto-suave texto-corrido">Se o endereço {email} estiver cadastrado, você vai receber um link para criar uma senha nova. Pode levar alguns minutos.</p>
               <button className="btn-secundario" onClick={() => setModo(inicial)}>Voltar para o início</button>
             </>
           )}
@@ -97,7 +127,7 @@ export default function Entrar() {
           {modo === 'pedir-ti' && (
             <>
               <p className="text-lg font-semibold">Esqueceu a senha?</p>
-              <p className="texto-suave">Fale com a T.I. pelo ramal ou pessoalmente. Eles criam uma senha provisória para você, e no próximo acesso você escolhe uma senha nova.</p>
+              <p className="texto-suave texto-corrido">Fale com a T.I. pelos ramais <strong className="text-tinta dark:text-slate-100">7704</strong> ou <strong className="text-tinta dark:text-slate-100">7710</strong>. Eles criam uma senha provisória e, no próximo acesso, você escolhe a sua.</p>
               <button className="btn-secundario" onClick={() => setModo('email')}>Voltar</button>
             </>
           )}
@@ -147,8 +177,11 @@ export default function Entrar() {
             </div>
           </div>
         )}
-        <p className="mt-6 text-center text-sm texto-suave">Problema para entrar? Ligue no ramal da T.I.</p>
+        <p className="mt-6 border-t border-slate-200 pt-4 text-[15px] texto-suave dark:border-slate-700">
+          Problema para entrar? Ligue para a T.I. nos ramais <strong className="text-tinta dark:text-slate-100">7704</strong> ou <strong className="text-tinta dark:text-slate-100">7710</strong>.
+        </p>
       </div>
+      </main>
     </div>
   );
 }
