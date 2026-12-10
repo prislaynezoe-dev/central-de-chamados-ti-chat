@@ -94,7 +94,6 @@ supabase/
   demo-data.sql     pessoas e chamados fictícios (opcional, só para teste)
   chat-demo-data.sql  conversas fictícias do chat (opcional)
   functions/notificar  envio de e-mails
-
 ```
 
 Tecnologias: React + TypeScript + Tailwind CSS + ícones Lucide, Supabase (PostgreSQL, login e arquivos) e Resend (e-mail).

@@ -9,9 +9,12 @@ Você vai criar 4 contas: **Supabase** (banco e login), **Microsoft Entra** (já
 ## 1. Banco de dados no Supabase
 
 1. Crie uma conta em https://supabase.com e clique em **New project**. Região: **South America (São Paulo)**. Guarde a senha do banco num lugar seguro.
-2. Abra **SQL Editor** → **New query**. Copie e cole o conteúdo inteiro de `supabase/migrations/20261209000001_schema.sql` e clique em **Run**.
-3. Faça o mesmo com `supabase/seed.sql` (setores, categorias e artigos de ajuda) e depois com `supabase/migrations/20261209000002_chat.sql` (o chat; detalhes em CHAT.md).
-4. *(Opcional, só para testar)* rode `supabase/demo-data.sql`. Ele cria pessoas fictícias `@demo.local` com senha `Demo@1234`. Apague antes de liberar para a empresa (veja MANUTENCAO.md).
+2. Abra **SQL Editor** → **New query**. Copie e cole o conteúdo inteiro de **`supabase/INSTALAR-TUDO.sql`** e clique em **Run**. Isso já cria tudo: chamados, chat, setores, categorias, artigos de ajuda e a planilha de colaboradores.
+3. *(Só para referência: esse arquivo é a junção destes, na ordem. Não precisa rodá-los de novo.)* `supabase/migrations/20261209000001_schema.sql` e depois:
+   - `supabase/seed.sql`: setores, categorias e artigos de ajuda.
+   - `supabase/migrations/20261209000002_chat.sql`: o chat (detalhes em CHAT.md).
+   - `supabase/migrations/20261209000003_cadastro_previo.sql`: a planilha de colaboradores.
+4. **Em produção, NÃO rode** `demo-data.sql` nem `chat-demo-data.sql`. Eles criam pessoas e conversas fictícias e só servem para teste.
 5. Em **Project Settings → API**, copie a **Project URL** e a chave **anon public**.
 
 ## 2. Login com a conta Microsoft 365 (Entra ID)
@@ -45,14 +48,13 @@ Referência oficial: https://supabase.com/docs/guides/auth/social-login/auth-azu
 
 Sem GitHub? Rode `npm run build` e arraste a pasta `dist` em https://app.netlify.com/drop (já vai o arquivo `_redirects` necessário). Nesse caso, crie um arquivo `.env` com as duas variáveis **antes** do build.
 
-## 4. Primeiro administrador
+## 4. Cadastrar os colaboradores reais (planilha)
 
-1. Entre no site com a sua conta Microsoft (isso cria seu perfil como Colaborador).
-2. No Supabase, **SQL Editor**, rode (com o seu e-mail):
-   ```sql
-   update profiles set perfil = 'admin' where email = 'seu.email@suaempresa.com.br';
-   ```
-3. Saia e entre de novo: aparecem **Painel** e **Pessoas**. Daí em diante, defina setores e perfis pela tela Pessoas (o terceirizado de hardware e o apoio da T.I. como **Atendente**).
+1. Preencha a planilha `colaboradores-cadastro.xlsx`, com uma linha por pessoa: e-mail do Microsoft 365, nome, setor, perfil, ramal e equipamento. **Coloque você mesmo com perfil `admin`.**
+2. Salve como **CSV UTF-8**.
+3. No Supabase: **Table Editor → cadastro_previo → Insert → Import data from CSV**.
+4. Entre no site com a sua conta Microsoft. Você já entra como administrador, e aparecem **Painel** e **Pessoas**.
+5. Cada colega, no primeiro login, já entra com o setor, o ramal e o perfil certos, e nos canais certos do chat. Para corrigir alguém depois, use a tela **Pessoas**.
 
 ## 5. E-mails de notificação (Resend)
 
