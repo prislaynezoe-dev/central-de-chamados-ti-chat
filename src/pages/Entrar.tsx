@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { LifeBuoy, Megaphone, MessagesSquare } from 'lucide-react';
 import { MarcaComNome } from '../components/Marca';
+import { SaudacaoLogin } from '../components/SaudacaoLogin';
 import { Girando, MensagemErro, textoErro } from '../components/ui';
 import { api } from '../lib/api';
 import { USUARIOS } from '../lib/demo-dados';
@@ -8,8 +10,8 @@ import { useSessao } from '../lib/sessao';
 const SETOR_DEMO: Record<string, string> = {
   'u-mariana': 'Colaboradora do Fiscal',
   'u-carlos': 'Colaborador do Fiscal',
-  'u-rafael': 'T.I. interna (administrador)',
-  'u-hw': 'Suporte de redes',
+  'u-rafael': 'T.I. (acesso total)',
+  'u-hw': 'T.I. (acesso total)',
 };
 
 function IconeMicrosoft() {
@@ -25,6 +27,8 @@ function IconeMicrosoft() {
 const COM_MICROSOFT = import.meta.env.VITE_LOGIN_MICROSOFT === 'sim';
 /** "Esqueci minha senha" por e-mail: só quando VITE_RECUPERAR_SENHA_EMAIL=sim (depois de configurar o envio de e-mail).
  *  Sem isso, a tela orienta a pedir uma senha provisória à T.I. */
+/** Subtítulo que muda com o período do dia (manhã, tarde, noite). Para o fixo, troque para false. */
+const SUBTITULO_DINAMICO = true;
 const RECUPERA_POR_EMAIL = import.meta.env.VITE_RECUPERAR_SENHA_EMAIL === 'sim';
 
 export default function Entrar() {
@@ -67,9 +71,10 @@ export default function Entrar() {
       {/* Faixa da marca: no computador ocupa a lateral; no celular vira um cabeçalho */}
       <aside className="relative flex flex-col justify-between overflow-hidden bg-marinho px-7 py-8 text-white md:px-14 md:py-12">
         {/* Elos grandes ao fundo, como textura da marca */}
-        <svg className="pointer-events-none absolute -bottom-24 -right-28 h-[420px] w-[620px] opacity-[0.10] md:-bottom-16 md:h-[520px] md:w-[760px]" viewBox="0 0 76 52" aria-hidden>
-          <polygon points="12,12 34,12 43,21 43,31 34,40 12,40 3,31 3,21" fill="none" stroke="#fff" strokeWidth="3.5" />
-          <polygon points="42,12 64,12 73,21 73,31 64,40 42,40 33,31 33,21" fill="none" stroke="#22D3EE" strokeWidth="3.5" />
+        {/* Marca d'água animada: os dois elos começam separados, se aproximam, se unem formando o elo e se separam de novo (loop) */}
+        <svg className="pointer-events-none absolute -bottom-20 -right-56 h-[360px] w-[830px] opacity-[0.12] md:-bottom-16 md:-right-44 md:h-[500px] md:w-[1150px]" viewBox="-22 0 120 52" aria-hidden>
+          <polygon className="elo-esquerdo" points="12,12 34,12 43,21 43,31 34,40 12,40 3,31 3,21" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinejoin="round" />
+          <polygon className="elo-direito" points="42,12 64,12 73,21 73,31 64,40 42,40 33,31 33,21" fill="none" stroke="#22D3EE" strokeWidth="3.5" strokeLinejoin="round" />
         </svg>
         <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-brand-600/40 blur-3xl" aria-hidden />
 
@@ -78,20 +83,20 @@ export default function Entrar() {
         </div>
 
         <div className="relative mt-10 max-w-lg md:mt-0">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.22em] text-ciano-400">Central de Ajuda T.I. · Comunicação</p>
-          <h1 className="mt-3 text-[30px] font-bold leading-[1.1] tracking-tight md:text-[46px]">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.22em] text-ciano-400">Central de Ajuda • Comunicação</p>
+          <p role="heading" aria-level={2} className="mt-3 text-[30px] font-bold lowercase leading-[1.1] tracking-tight md:text-[46px]">
             Tudo o que conecta a equipe, <span className="text-ciano-400">num só lugar.</span>
-          </h1>
-          <p className="texto-corrido mt-5 text-[16px] leading-relaxed text-white/75 md:text-[17px]">
-            Peça ajuda à T.I. em poucos segundos, acompanhe cada etapa do seu chamado, receba os avisos da empresa e converse com os colegas.
           </p>
-          <ul className="mt-8 hidden gap-3 md:grid md:grid-cols-3">
-            {[['Chamados', 'com prazo e histórico'], ['Comunicação', 'canais e conversas'], ['Avisos', 'direto da gestão']].map(([t, d]) => (
-              <li key={t} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-                <span className="block text-[15px] font-semibold">{t}</span>
-                <span className="block text-[13px] text-white/60">{d}</span>
-              </li>
-            ))}
+          <ul className="mt-7 flex flex-wrap gap-2.5" aria-label="O que o ELO faz">
+            {[['SUPORTE DE T.I.', LifeBuoy], ['AVISOS', Megaphone], ['CHAT', MessagesSquare]].map(([t, I]) => {
+              const Icone = I as typeof LifeBuoy;
+              return (
+                <li key={t as string} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 py-2 pl-3 pr-4 text-[13px] font-semibold tracking-[0.12em] md:text-[14px]">
+                  <Icone className="h-4 w-4 text-ciano-400" aria-hidden />
+                  {t as string}
+                </li>
+              );
+            })}
           </ul>
         </div>
 
@@ -100,8 +105,8 @@ export default function Entrar() {
 
       <main className="flex items-center justify-center px-4 py-10 md:px-10">
       <div className="w-full max-w-md animate-surgir">
-        <h2 className="mb-1 text-[28px] font-bold tracking-tight">Boas-vindas ao ELO</h2>
-        <p className="texto-suave texto-corrido mb-6">Use o e-mail da empresa e a senha que a T.I. passou para você.</p>
+        <SaudacaoLogin subtituloDinamico={SUBTITULO_DINAMICO} />
+        <div className="mb-7" />
 
         <div className="flex flex-col gap-4">
           {erro && <MensagemErro erro={erro} />}

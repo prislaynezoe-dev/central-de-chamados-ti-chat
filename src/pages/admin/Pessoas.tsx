@@ -7,11 +7,11 @@ import { useAviso } from '../../lib/aviso';
 import type { Perfil, Setor, Usuario } from '../../lib/types';
 
 /** Os 4 perfis que a empresa usa. "Diretoria e gestores" = colaborador que publica no #avisos. */
-type PerfilTela = 'admin' | 'gestor' | 'ti' | 'colaborador';
-const PERFIS: [PerfilTela, string][] = [['admin', 'Admin (acesso total)'], ['gestor', 'Diretoria e gestores'], ['ti', 'T.I.'], ['colaborador', 'Colaborador']];
-const perfilTela = (u: Usuario): PerfilTela => (u.perfil === 'admin' ? 'admin' : u.perfil === 'atendente' ? 'ti' : u.gestor ? 'gestor' : 'colaborador');
+type PerfilTela = 'ti' | 'gestor' | 'colaborador';
+const PERFIS: [PerfilTela, string][] = [['ti', 'T.I. (acesso total)'], ['gestor', 'Diretoria e gestores'], ['colaborador', 'Colaborador']];
+const perfilTela = (u: Usuario): PerfilTela => (u.perfil !== 'colaborador' ? 'ti' : u.gestor ? 'gestor' : 'colaborador');
 const paraBanco = (p: PerfilTela): { perfil: Perfil; gestor: boolean } =>
-  p === 'admin' ? { perfil: 'admin', gestor: false } : p === 'ti' ? { perfil: 'atendente', gestor: false } : { perfil: 'colaborador', gestor: p === 'gestor' };
+  p === 'ti' ? { perfil: 'admin', gestor: false } : { perfil: 'colaborador', gestor: p === 'gestor' };
 
 export default function Pessoas() {
   const [pessoas, setPessoas] = useState<Usuario[] | null>(null);
@@ -47,7 +47,7 @@ export default function Pessoas() {
   return (
     <Layout largo>
       <h1 className="text-3xl font-bold tracking-tight">Pessoas</h1>
-      <p className="mb-6 mt-1 texto-suave texto-corrido">Cada pessoa aparece aqui depois do primeiro acesso, já com os dados da planilha. Ajuste setor, ramal, equipamento e perfil quando precisar. Perfis: Admin tem acesso total; Diretoria e gestores publicam no #avisos; T.I. atende os chamados; Colaborador abre chamados e usa o chat.</p>
+      <p className="mb-6 mt-1 texto-suave texto-corrido">Cada pessoa aparece aqui depois do primeiro acesso, já com os dados da planilha. Ajuste setor, ramal, equipamento e perfil quando precisar. Perfis: T.I. tem acesso total (chamados, pessoas, canais e grupos); Diretoria e gestores usam tudo normalmente e publicam no #avisos; Colaborador usa a Ajuda T.I., as conversas e os canais, sem publicar no #avisos.</p>
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
         <label htmlFor="busca-pessoas" className="sr-only">Buscar pessoa</label>
@@ -97,7 +97,7 @@ export default function Pessoas() {
                   </td>
                   <td className="px-3 py-2">
                     <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={!!u.pode_moderar || u.perfil === 'admin'} disabled={u.perfil === 'admin'}
-                      aria-label={`${u.nome} é moderador do chat`} title={u.perfil === 'admin' ? 'Administradores já moderam o chat' : undefined}
+                      aria-label={`${u.nome} é moderador do chat`} title={u.perfil === 'admin' ? 'A T.I. já modera o chat' : undefined}
                       onChange={(e) => salvar(u, { pode_moderar: e.target.checked }, e.target.checked ? 'Agora pode moderar o chat.' : 'Não modera mais o chat.')} />
                   </td>
                   <td className="px-3 py-2">

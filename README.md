@@ -77,6 +77,8 @@ O link **"Restaurar dados de exemplo"** no topo volta tudo ao início.
 - **Novidades da v5 (gestores no #avisos):** [docs/ATUALIZACAO-V5.md](docs/ATUALIZACAO-V5.md)
 - **Novidades da v6 (login, perfis e visual):** [docs/ATUALIZACAO-V6.md](docs/ATUALIZACAO-V6.md)
 - **Novidades da v7 (ELO):** [docs/ATUALIZACAO-V7.md](docs/ATUALIZACAO-V7.md)
+- **Novidades da v8 (perfis finais e canais):** [docs/ATUALIZACAO-V8.md](docs/ATUALIZACAO-V8.md)
+- **Novidades da v9 (saudação no login):** [docs/ATUALIZACAO-V9.md](docs/ATUALIZACAO-V9.md)
 - **Manutenção do dia a dia:** [docs/MANUTENCAO.md](docs/MANUTENCAO.md)
 - **Melhorias sugeridas (fases 2 e 3):** [docs/MELHORIAS.md](docs/MELHORIAS.md)
 

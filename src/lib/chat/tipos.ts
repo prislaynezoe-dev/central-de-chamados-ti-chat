@@ -40,6 +40,8 @@ export interface PessoaChat {
 
 export interface GrupoChat {
   id: number;
+  /** 'geral' = canal da empresa toda; 'grupo' = pessoas escolhidas */
+  tipo: TipoCanal;
   nome: string;
   descricao: string;
   somente_leitura: boolean;
@@ -53,6 +55,8 @@ export interface DadosGrupo {
   soGestores: boolean;
   membros: string[];
   gestores: string[];
+  /** só na criação: true = canal para toda a empresa */
+  todaEmpresa?: boolean;
 }
 
 export interface ChatApi {

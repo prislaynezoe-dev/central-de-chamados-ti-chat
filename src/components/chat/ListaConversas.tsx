@@ -97,9 +97,9 @@ export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
           <button
             className="flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-[14px] font-semibold text-brand-700 hover:bg-slate-100 dark:text-brand-300 dark:hover:bg-slate-800"
             onClick={() => setGrupos(true)}
-            title="Criar e editar grupos"
+            title="Criar e editar canais e grupos"
           >
-            <Users className="h-5 w-5" aria-hidden /> Grupos
+            <Users className="h-5 w-5" aria-hidden /> Gerenciar
           </button>
         )}
         <button

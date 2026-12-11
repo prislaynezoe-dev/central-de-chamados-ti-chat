@@ -1,4 +1,4 @@
-import { Archive, Megaphone, Pencil, Plus, Search, Users, X } from 'lucide-react';
+import { Archive, Building2, Hash, Megaphone, Pencil, Plus, Search, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
@@ -55,27 +55,27 @@ export function GerenciarGrupos({ aoFechar, aoAbrir, grupoInicial }: { aoFechar:
   }
 
   return (
-    <Janela titulo="Grupos" aoFechar={aoFechar}>
+    <Janela titulo="Canais e grupos" aoFechar={aoFechar}>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <p className="mb-4 text-[15px] texto-suave texto-corrido">
-          Crie grupos com as pessoas que você escolher. Marque “Só gestores enviam” para grupos de avisos: os demais participantes só leem.
+          Canais reúnem a empresa toda; grupos reúnem só as pessoas que você escolher. Marque “Só gestores enviam” para avisos: os demais participantes só leem.
         </p>
         <button className="btn-primario mb-4 w-full" onClick={() => setEditando('novo')}>
-          <Plus className="h-5 w-5" aria-hidden /> Novo grupo
+          <Plus className="h-5 w-5" aria-hidden /> Novo canal ou grupo
         </button>
         {erro && <MensagemErro erro={erro} aoTentarDeNovo={carregar} />}
-        {!grupos && !erro && <Carregando texto="Carregando grupos…" />}
-        {grupos?.length === 0 && <p className="py-4 text-center texto-suave">Nenhum grupo criado ainda.</p>}
+        {!grupos && !erro && <Carregando texto="Carregando…" />}
+        {grupos?.length === 0 && <p className="py-4 text-center texto-suave">Nenhum canal ou grupo criado ainda.</p>}
         <ul className="flex flex-col gap-1">
           {grupos?.map((g) => (
             <li key={g.id}>
               <button onClick={() => setEditando(g.id)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300" aria-hidden>
-                  {g.somente_leitura ? <Megaphone className="h-5 w-5" /> : <Users className="h-5 w-5" />}
+                  {g.somente_leitura ? <Megaphone className="h-5 w-5" /> : g.tipo === 'geral' ? <Hash className="h-5 w-5" /> : <Users className="h-5 w-5" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{g.nome}</span>
-                  <span className="block truncate text-[14px] texto-suave">{g.somente_leitura ? 'Só gestores enviam' : 'Todos conversam'}</span>
+                  <span className="block truncate font-semibold">{g.tipo === 'geral' ? `#${g.nome}` : g.nome}</span>
+                  <span className="block truncate text-[14px] texto-suave">{g.tipo === 'geral' ? 'Canal · toda a empresa' : 'Grupo'} · {g.somente_leitura ? 'só gestores enviam' : 'todos conversam'}</span>
                 </span>
                 <Pencil className="h-4 w-4 texto-suave" aria-hidden />
                 <span className="sr-only">Editar</span>
@@ -100,6 +100,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
   const [soGestores, setSoGestores] = useState(false);
+  const [todaEmpresa, setTodaEmpresa] = useState(false);
   const [membros, setMembros] = useState<Set<string>>(new Set(grupoId ? [] : [usuario?.id ?? '']));
   const [gestores, setGestores] = useState<Set<string>>(new Set(grupoId ? [] : [usuario?.id ?? '']));
   const [carregando, setCarregando] = useState(!!grupoId);
@@ -112,7 +113,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
     (async () => {
       try {
         const g = (await chatApi.grupos()).find((x) => x.id === grupoId);
-        if (g) { setNome(g.nome); setDescricao(g.descricao); setSoGestores(g.somente_leitura); }
+        if (g) { setNome(g.nome); setDescricao(g.descricao); setSoGestores(g.somente_leitura); setTodaEmpresa(g.tipo === 'geral'); }
         const ms = await chatApi.membrosGrupo(grupoId);
         setMembros(new Set(ms.map((m) => m.usuario_id)));
         setGestores(new Set(ms.filter((m) => m.gestor).map((m) => m.usuario_id)));
@@ -150,13 +151,13 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
     e.preventDefault();
     setErro('');
     if (nome.trim().replace(/^#+/, '').length < 2) return setErro('Dê um nome ao grupo, por exemplo: Avisos da gestão.');
-    if (!membros.size) return setErro('Escolha quem vai participar do grupo.');
-    if (soGestores && !gestores.size) return setErro('Marque pelo menos um gestor: só eles vão poder escrever neste grupo.');
+    if (!todaEmpresa && !membros.size) return setErro('Escolha quem vai participar do grupo.');
+    if (!todaEmpresa && soGestores && !gestores.size) return setErro('Marque pelo menos um gestor: só eles vão poder escrever neste grupo.');
     setSalvando(true);
     try {
-      const id = await chatApi.salvarGrupo({ id: grupoId, nome, descricao, soGestores, membros: [...membros], gestores: [...gestores] });
+      const id = await chatApi.salvarGrupo({ id: grupoId, nome, descricao, soGestores, membros: todaEmpresa ? [] : [...membros], gestores: [...gestores], todaEmpresa });
       await recarregar();
-      aviso(grupoId ? 'Grupo atualizado.' : 'Grupo criado! Os participantes já podem ver.');
+      aviso(grupoId ? 'Alterações salvas.' : todaEmpresa ? 'Canal criado! Toda a empresa já pode ver.' : 'Grupo criado! Os participantes já podem ver.');
       aoSalvar(id, !grupoId);
     } catch (e) {
       setErro(textoErro(e));
@@ -166,7 +167,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
   }
 
   async function arquivar() {
-    if (!grupoId || !window.confirm(`Arquivar o grupo "${nome}"? Ele some da lista de todos. As mensagens ficam guardadas.`)) return;
+    if (!grupoId || !window.confirm(`Arquivar "${nome}"? Ele some da lista de todos. As mensagens ficam guardadas.`)) return;
     try {
       await chatApi.arquivarGrupo(grupoId);
       await recarregar();
@@ -178,18 +179,31 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
   }
 
   return (
-    <Janela titulo={grupoId ? 'Editar grupo' : 'Novo grupo'} aoFechar={aoFechar}>
+    <Janela titulo={grupoId ? (todaEmpresa ? 'Editar canal' : 'Editar grupo') : 'Novo canal ou grupo'} aoFechar={aoFechar}>
       {carregando ? <div className="p-6"><Carregando /></div> : (
         <form onSubmit={salvar} className="flex min-h-0 flex-1 flex-col" noValidate>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {erro && <div className="mb-3"><MensagemErro erro={erro} /></div>}
+            {!grupoId && (
+              <fieldset className="mb-4 grid grid-cols-2 gap-2">
+                <legend className="rotulo">O que você quer criar?</legend>
+                {([[true, 'Canal', 'Toda a empresa participa', Building2], [false, 'Grupo', 'Só quem você escolher', Users]] as const).map(([v, t, d, I]) => (
+                  <label key={t} className={`flex cursor-pointer flex-col gap-1 rounded-xl border-[1.5px] p-3 transition ${todaEmpresa === v ? 'border-brand-600 bg-brand-50 dark:bg-slate-800' : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'}`}>
+                    <input type="radio" name="g-tipo" className="sr-only" checked={todaEmpresa === v} onChange={() => setTodaEmpresa(v)} />
+                    <I className="h-5 w-5 text-brand-600 dark:text-brand-300" aria-hidden />
+                    <span className="font-semibold">{t}</span>
+                    <span className="text-[13px] texto-suave">{d}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <div className="mb-3">
-              <label className="rotulo" htmlFor="g-nome">Nome do grupo</label>
-              <input id="g-nome" className="campo" maxLength={40} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Avisos da gestão" autoFocus={!grupoId} />
+              <label className="rotulo" htmlFor="g-nome">{todaEmpresa ? 'Nome do canal' : 'Nome do grupo'}</label>
+              <input id="g-nome" className="campo" maxLength={40} value={nome} onChange={(e) => setNome(e.target.value)} placeholder={todaEmpresa ? 'Ex.: comunicados-rh' : 'Ex.: Coordenadores'} autoFocus={!grupoId} />
             </div>
             <div className="mb-3">
               <label className="rotulo" htmlFor="g-desc">Descrição (opcional)</label>
-              <input id="g-desc" className="campo" maxLength={160} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Para que serve este grupo" />
+              <input id="g-desc" className="campo" maxLength={160} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Para que serve" />
             </div>
             <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
               <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={soGestores} onChange={(e) => setSoGestores(e.target.checked)} />
@@ -199,8 +213,15 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
               </span>
             </label>
 
-            <p className="rotulo mb-1">Participantes ({membros.size})</p>
-            <div className="mb-2 flex flex-wrap gap-1.5">
+            {todaEmpresa && (
+              <p className="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-[14px] texto-suave texto-corrido dark:bg-slate-800">
+                Todas as pessoas ativas participam deste canal, inclusive quem for cadastrado depois.
+                {soGestores ? ' Marque abaixo quem são os gestores que podem escrever (a Diretoria e os gestores do cadastro já podem).' : ''}
+              </p>
+            )}
+            {(!todaEmpresa || soGestores) && (<>
+            {!todaEmpresa && <p className="rotulo mb-1">Participantes ({membros.size})</p>}
+            {!todaEmpresa && <div className="mb-2 flex flex-wrap gap-1.5">
               <button type="button" className="rounded-full bg-slate-100 px-3 py-1 text-[13px] font-semibold hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" onClick={() => adicionarVarios(lista.map((p) => p.id))}>
                 + Todos
               </button>
@@ -215,7 +236,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
                   Limpar
                 </button>
               )}
-            </div>
+            </div>}
             <div className="relative mb-2">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
               <label htmlFor="g-busca" className="sr-only">Buscar pessoa</label>
@@ -227,7 +248,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
                 const gestor = gestores.has(p.id);
                 return (
                   <li key={p.id} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
-                    <input type="checkbox" id={`g-m-${p.id}`} className="h-5 w-5 accent-brand-600" checked={participa} onChange={(e) => marcarParticipa(p.id, e.target.checked)} />
+                    {!todaEmpresa && <input type="checkbox" id={`g-m-${p.id}`} className="h-5 w-5 accent-brand-600" checked={participa} onChange={(e) => marcarParticipa(p.id, e.target.checked)} />}
                     <label htmlFor={`g-m-${p.id}`} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                       <Avatar id={p.id} nome={p.nome} tamanho="sm" />
                       <span className="min-w-0">
@@ -249,6 +270,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
                 );
               })}
             </ul>
+            </>)}
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-700">
             {grupoId && (
@@ -257,7 +279,7 @@ function EditorGrupo({ grupoId, aoFechar, aoSalvar, aoArquivar }: {
               </button>
             )}
             <button type="button" className="btn-secundario ml-auto" onClick={aoFechar}>Cancelar</button>
-            <button type="submit" className="btn-primario" disabled={salvando}>{salvando && <Girando />}{grupoId ? 'Salvar' : 'Criar grupo'}</button>
+            <button type="submit" className="btn-primario" disabled={salvando}>{salvando && <Girando />}{grupoId ? 'Salvar' : todaEmpresa ? 'Criar canal' : 'Criar grupo'}</button>
           </div>
         </form>
       )}

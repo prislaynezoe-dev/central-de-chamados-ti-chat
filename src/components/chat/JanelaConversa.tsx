@@ -176,12 +176,12 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
           <h2 className="truncate text-lg font-bold">{nomeConversa(conversa)}</h2>
           <p className={`truncate text-[14px] ${outroOnline ? 'font-medium text-green-700 dark:text-green-400' : 'texto-suave'}`}>{subtitulo}</p>
         </div>
-        {ehAdmin && conversa.tipo === 'grupo' && (
+        {ehAdmin && (conversa.tipo === 'grupo' || conversa.tipo === 'geral') && (
           <button
             className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
             onClick={() => setEditarGrupo(true)}
-            aria-label="Editar grupo"
-            title="Editar grupo"
+            aria-label="Editar canal ou grupo"
+            title="Editar"
           >
             <Settings className="h-5 w-5" aria-hidden />
           </button>

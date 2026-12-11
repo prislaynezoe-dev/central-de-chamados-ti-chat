@@ -25,3 +25,23 @@
   .aviso-erro { @apply rounded-xl bg-amber-50 px-4 py-3 text-[15px] text-amber-900 dark:bg-amber-900/30 dark:text-amber-100; }
   .link { @apply font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300; }
 }
+
+/* Elos da marca d'água do login: separados → se unem → seguram unidos → se separam (loop de 9 s) */
+@keyframes elo-esquerdo {
+  0%, 10%   { transform: translateX(-17px) rotate(-6deg); opacity: 0.55; }
+  45%, 72%  { transform: translateX(0) rotate(0); opacity: 1; }
+  100%      { transform: translateX(-17px) rotate(-6deg); opacity: 0.55; }
+}
+@keyframes elo-direito {
+  0%, 10%   { transform: translateX(17px) rotate(6deg); opacity: 0.55; }
+  45%, 72%  { transform: translateX(0) rotate(0); opacity: 1; }
+  100%      { transform: translateX(17px) rotate(6deg); opacity: 0.55; }
+}
+.elo-esquerdo, .elo-direito { transform-box: fill-box; transform-origin: center; animation-duration: 9s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+.elo-esquerdo { animation-name: elo-esquerdo; }
+.elo-direito  { animation-name: elo-direito; }
+
+/* Subtítulo da saudação: justificado, com a última linha acompanhando o título
+   (centralizado no celular, à esquerda no computador) */
+.subtitulo-saudacao { text-align: justify; text-align-last: center; hyphens: auto; -webkit-hyphens: auto; }
+@media (min-width: 768px) { .subtitulo-saudacao { text-align-last: left; } }
