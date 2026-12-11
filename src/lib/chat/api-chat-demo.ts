@@ -118,6 +118,12 @@ function ehAdmin(uid: string) {
   const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; perfil: string }[] };
   return (banco.usuarios?.find((u) => u.id === uid) ?? USUARIOS.find((u) => u.id === uid))?.perfil === 'admin';
 }
+/** T.I. (admin), Diretoria e gestores podem gerenciar canais e grupos */
+function podeGerir(uid: string) {
+  const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; perfil: string; gestor?: boolean; setor_id: number | null }[] };
+  const u = banco.usuarios?.find((x) => x.id === uid) ?? USUARIOS.find((x) => x.id === uid);
+  return !!u && (u.perfil === 'admin' || !!(u as { gestor?: boolean }).gestor || SETORES.find((s) => s.id === u.setor_id)?.nome === 'Diretoria');
+}
 function podePostar(b: Banco, c: Canal, uid: string) {
   const m = membro(b, c.id, uid);
   if (!m || c.arquivado) return false;
@@ -254,13 +260,13 @@ export function criarChatDemo(): ChatApi {
         .sort((a, b) => a.tipo.localeCompare(b.tipo) || a.nome.localeCompare(b.nome));
     },
     async membrosGrupo(id) {
-      if (!ehAdmin(eu())) throw new Error('Só administradores podem ver a configuração do grupo.');
+      if (!podeGerir(eu())) throw new Error('Só a T.I., a Diretoria e os gestores podem ver a configuração.');
       return carregar().membros.filter((m) => m.canal_id === id).map((m) => ({ usuario_id: m.usuario_id, gestor: m.papel === 'admin' }));
     },
     async salvarGrupo(d) {
       await espera();
       const uid = eu();
-      if (!ehAdmin(uid)) throw new Error('Só administradores podem criar ou alterar grupos.');
+      if (!podeGerir(uid)) throw new Error('Só a T.I., a Diretoria e os gestores podem criar ou alterar canais e grupos.');
       let nome = d.nome.replace(/^#+/, '').trim();
       if (nome.length < 2 || nome.length > 40) throw new Error('Dê um nome (de 2 a 40 letras).');
       const b = carregar();
@@ -270,7 +276,7 @@ export function criarChatDemo(): ChatApi {
       if (tipo === 'geral') nome = nome.toLowerCase().replace(/\s+/g, '-');
       const todos = tipo === 'geral'
         ? (JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}').usuarios as { id: string; ativo: boolean }[] ?? USUARIOS).filter((u) => u.ativo).map((u) => u.id)
-        : [...new Set([...d.membros, ...d.gestores])];
+        : [...new Set([...d.membros, ...d.gestores, uid])];
       if (tipo === 'grupo' && !todos.length) throw new Error('Escolha quem vai participar do grupo.');
       if (tipo === 'grupo' && d.soGestores && !d.gestores.length) throw new Error('Escolha pelo menos um gestor: só eles vão poder escrever neste grupo.');
       if (!c) {
@@ -293,7 +299,7 @@ export function criarChatDemo(): ChatApi {
     },
     async arquivarGrupo(id) {
       await espera();
-      if (!ehAdmin(eu())) throw new Error('Só administradores podem arquivar grupos.');
+      if (!podeGerir(eu())) throw new Error('Só a T.I., a Diretoria e os gestores podem arquivar canais e grupos.');
       const b = carregar();
       const c = b.canais.find((x) => x.id === id && (x.tipo === 'grupo' || x.tipo === 'geral'));
       if (!c) throw new Error('Canal ou grupo não encontrado.');

@@ -69,7 +69,7 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       return (data ?? []).map((p: any) => ({ id: p.id, nome: p.nome, ramal: p.ramal, setor_nome: p.setor?.nome ?? null }));
     },
     async grupos() {
-      const { data, error } = await sb.from('canais').select('id, tipo, nome, descricao, somente_leitura').in('tipo', ['grupo', 'geral']).eq('arquivado', false).order('tipo').order('nome');
+      const { data, error } = await sb.rpc('canais_gerenciaveis');
       if (error) erroAmigavel(error);
       return data ?? [];
     },

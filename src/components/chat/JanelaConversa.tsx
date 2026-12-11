@@ -12,7 +12,7 @@ import { Anexo, Avatar, horaCurta, IconeCanal, rotuloDia, TextoComLinks } from '
 const POR_PAGINA = 40;
 
 export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVoltar: () => void }) {
-  const { usuario, ehAdmin } = useSessao();
+  const { usuario, podeGerirCanais } = useSessao();
   const [editarGrupo, setEditarGrupo] = useState(false);
   const { conversas, pessoas, online, nomeConversa, ouvir, abrirCanal, atualizarConversa } = useChat();
   const conversa = conversas?.find((c) => c.id === canalId) ?? null;
@@ -176,7 +176,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
           <h2 className="truncate text-lg font-bold">{nomeConversa(conversa)}</h2>
           <p className={`truncate text-[14px] ${outroOnline ? 'font-medium text-green-700 dark:text-green-400' : 'texto-suave'}`}>{subtitulo}</p>
         </div>
-        {ehAdmin && (conversa.tipo === 'grupo' || conversa.tipo === 'geral') && (
+        {podeGerirCanais && (conversa.tipo === 'grupo' || conversa.tipo === 'geral') && (
           <button
             className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
             onClick={() => setEditarGrupo(true)}

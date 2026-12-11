@@ -16,7 +16,7 @@ import { Avatar, IconeCanal, quandoNaLista } from './pecas';
 const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
-  const { usuario, ehAdmin } = useSessao();
+  const { usuario, podeGerirCanais } = useSessao();
   const [grupos, setGrupos] = useState(false);
   const { conversas, erro, pessoas, online, canalAberto, nomeConversa, recarregar } = useChat();
   const [busca, setBusca] = useState('');
@@ -93,7 +93,7 @@ export function ListaConversas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
       {grupos && <GerenciarGrupos aoFechar={() => setGrupos(false)} aoAbrir={aoAbrir} />}
       <div className="flex items-center gap-1 px-4 pb-2 pt-4">
         <h1 className="mr-auto text-2xl font-bold tracking-tight">Comunicação</h1>
-        {ehAdmin && (
+        {podeGerirCanais && (
           <button
             className="flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-[14px] font-semibold text-brand-700 hover:bg-slate-100 dark:text-brand-300 dark:hover:bg-slate-800"
             onClick={() => setGrupos(true)}
