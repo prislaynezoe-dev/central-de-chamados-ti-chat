@@ -202,6 +202,22 @@ export function criarApiDemo(): Api {
       salvar(b);
     },
 
+    async excluirUsuario(email) {
+      await espera(150);
+      if (eu().perfil !== 'admin') throw new Error('Só a T.I. pode excluir pessoas.');
+      const b = carregar();
+      const alvo = b.usuarios.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      if (!alvo) throw new Error('Pessoa não encontrada.');
+      if (alvo.id === eu().id) throw new Error('Você não pode excluir a sua própria conta.');
+      const abertos = new Set(b.chamados.filter((c) => c.solicitante_id === alvo.id).map((c) => c.id));
+      b.chamados = b.chamados.filter((c) => !abertos.has(c.id));
+      b.comentarios = b.comentarios.filter((c) => !abertos.has(c.chamado_id));
+      b.eventos = b.eventos.filter((e) => !abertos.has(e.chamado_id));
+      b.chamados.forEach((c) => { if (c.responsavel_id === alvo.id) c.responsavel_id = null; });
+      b.usuarios = b.usuarios.filter((u) => u.id !== alvo.id);
+      salvar(b);
+    },
+
     async meusChamados() {
       await espera(150);
       const b = carregar();

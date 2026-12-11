@@ -21,6 +21,9 @@ export interface Api {
   usuarios(): Promise<Usuario[]>;
   atualizarUsuario(id: string, dados: Partial<Pick<Usuario, 'perfil' | 'setor_id' | 'ramal' | 'equipamento' | 'ativo' | 'pode_moderar' | 'trocar_senha' | 'gestor'>>): Promise<void>;
 
+  /** Só T.I.: apaga a conta, os chamados que a pessoa abriu e o login. */
+  excluirUsuario(email: string): Promise<void>;
+
   meusChamados(): Promise<Chamado[]>;
   todosChamados(): Promise<Chamado[]>;
   chamado(id: number): Promise<DetalheChamado>;

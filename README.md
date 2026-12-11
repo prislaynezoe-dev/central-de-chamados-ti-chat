@@ -80,6 +80,7 @@ O link **"Restaurar dados de exemplo"** no topo volta tudo ao início.
 - **Novidades da v8 (perfis finais e canais):** [docs/ATUALIZACAO-V8.md](docs/ATUALIZACAO-V8.md)
 - **Novidades da v9 (saudação no login):** [docs/ATUALIZACAO-V9.md](docs/ATUALIZACAO-V9.md)
 - **Novidades da v12 (Gerenciar para T.I., Diretoria e gestores):** [docs/ATUALIZACAO-V12.md](docs/ATUALIZACAO-V12.md)
+- **Novidades da v13 (botão Excluir em Pessoas):** [docs/ATUALIZACAO-V13.md](docs/ATUALIZACAO-V13.md)
 - **Manutenção do dia a dia:** [docs/MANUTENCAO.md](docs/MANUTENCAO.md)
 - **Melhorias sugeridas (fases 2 e 3):** [docs/MELHORIAS.md](docs/MELHORIAS.md)
 

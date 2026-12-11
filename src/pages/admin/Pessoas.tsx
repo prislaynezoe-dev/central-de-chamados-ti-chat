@@ -1,9 +1,10 @@
-import { Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Layout } from '../../components/Layout';
 import { Carregando, MensagemErro, textoErro } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAviso } from '../../lib/aviso';
+import { useSessao } from '../../lib/sessao';
 import type { Perfil, Setor, Usuario } from '../../lib/types';
 
 /** Os 4 perfis que a empresa usa. "Diretoria e gestores" = colaborador que publica no #avisos. */
@@ -19,6 +20,7 @@ export default function Pessoas() {
   const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const aviso = useAviso();
+  const { usuario: eu } = useSessao();
 
   async function carregar() {
     try {
@@ -41,6 +43,22 @@ export default function Pessoas() {
     }
   }
 
+  async function excluir(u: Usuario) {
+    const ok = window.confirm(
+      `Excluir ${u.nome} (${u.email}) de vez?\n\n` +
+      '• O acesso ao ELO é apagado.\n• Os chamados que essa pessoa abriu são apagados.\n• Mensagens e comentários dela ficam sem autor.\n\n' +
+      'Se a pessoa só saiu da empresa, prefira desmarcar "Ativo": o histórico fica guardado.\n\nEssa ação não pode ser desfeita.',
+    );
+    if (!ok) return;
+    try {
+      await api.excluirUsuario(u.email);
+      aviso(`${u.nome} foi excluído(a).`);
+      carregar();
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    }
+  }
+
   const q = busca.toLowerCase();
   const lista = (pessoas ?? []).filter((p) => `${p.nome} ${p.email} ${p.setor_nome ?? ''}`.toLowerCase().includes(q));
 
@@ -57,7 +75,7 @@ export default function Pessoas() {
       {!pessoas && !erro && <Carregando />}
       {pessoas && (
         <div className="cartao overflow-x-auto p-2">
-          <table className="w-full min-w-[1000px] text-left text-[15px]">
+          <table className="w-full min-w-[1100px] text-left text-[15px]">
             <thead>
               <tr className="border-b border-slate-200 text-sm texto-suave dark:border-slate-700">
                 <th scope="col" className="px-3 py-2">Pessoa</th>
@@ -68,6 +86,7 @@ export default function Pessoas() {
                 <th scope="col" className="px-3 py-2" title="Pode remover mensagens inadequadas no chat">Moderador do chat</th>
                 <th scope="col" className="px-3 py-2" title="Depois de definir uma senha provisória no Supabase, marque para a pessoa criar uma senha nova ao entrar">Pedir senha nova</th>
                 <th scope="col" className="px-3 py-2">Ativo</th>
+                <th scope="col" className="px-3 py-2"><span className="sr-only">Excluir</span></th>
               </tr>
             </thead>
             <tbody>
@@ -106,6 +125,14 @@ export default function Pessoas() {
                   </td>
                   <td className="px-3 py-2">
                     <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={u.ativo} aria-label={`${u.nome} ativo`} onChange={(e) => salvar(u, { ativo: e.target.checked }, e.target.checked ? 'Pessoa reativada.' : 'Pessoa desativada.')} />
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    {u.id !== eu?.id && (
+                      <button type="button" onClick={() => excluir(u)} title={`Excluir ${u.nome}`} aria-label={`Excluir ${u.nome}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/40">
+                        <Trash2 className="h-4 w-4" aria-hidden /> Excluir
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

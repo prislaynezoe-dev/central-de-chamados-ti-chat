@@ -148,6 +148,14 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
       if (error) erroAmigavel(error);
     },
 
+    async excluirUsuario(email) {
+      const { error } = await sb.rpc('excluir_usuario', { p_email: email });
+      if (error) {
+        if (/excluir_usuario/.test(error.message) && /(find|encontr|schema cache)/i.test(error.message)) throw new Error('Falta instalar o comando de exclusão: rode o arquivo supabase/EXCLUIR-USUARIO.sql no SQL Editor do Supabase.');
+        erroAmigavel(error);
+      }
+    },
+
     async meusChamados() {
       const { data, error } = await sb.from('chamados').select(SELECT_CHAMADO).eq('solicitante_id', await uid()).order('atualizado_em', { ascending: false });
       if (error) erroAmigavel(error);
