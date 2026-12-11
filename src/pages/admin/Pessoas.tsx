@@ -65,7 +65,7 @@ export default function Pessoas() {
   return (
     <Layout largo>
       <h1 className="text-3xl font-bold tracking-tight">Pessoas</h1>
-      <p className="mb-6 mt-1 texto-suave texto-corrido">Cada pessoa aparece aqui depois do primeiro acesso, já com os dados da planilha. Ajuste setor, ramal, equipamento e perfil quando precisar. Perfis: T.I. tem acesso total (chamados, pessoas, canais e grupos); Diretoria e gestores usam tudo normalmente e publicam no #avisos; Colaborador usa a Ajuda T.I., as conversas e os canais, sem publicar no #avisos.</p>
+      <p className="mb-6 mt-1 texto-suave texto-corrido">Cada pessoa aparece aqui depois do primeiro acesso. Ajuste setor, ramal, equipamento e perfil quando precisar. Perfis: T.I. tem acesso total (chamados, pessoas, canais e grupos); Diretoria e gestores usam tudo normalmente e publicam no #avisos; Colaborador usa a Ajuda T.I., as conversas e os canais, sem publicar no #avisos.</p>
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
         <label htmlFor="busca-pessoas" className="sr-only">Buscar pessoa</label>
