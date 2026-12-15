@@ -55,7 +55,7 @@ export default function Conhecimento() {
       <h1 className="text-3xl font-bold tracking-tight">Base de conhecimento</h1>
       <p className="mb-5 mt-1 max-w-3xl texto-suave texto-corrido">
         Os <strong>artigos de ajuda</strong> aparecem sozinhos para o colaborador enquanto ele descreve o problema ao abrir um chamado.
-        Se o artigo resolver, o chamado nem chega a ser aberto. As <strong>respostas prontas</strong> ficam à mão na conversa de cada chamado.
+        Se o artigo resolver, o chamado nem chega a ser aberto. As <strong>respostas prontas</strong> ficam disponíveis na conversa de cada chamado.
       </p>
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="O que editar">
         {abaBotao('artigos', 'Artigos de ajuda', artigos?.length, BookOpen)}
