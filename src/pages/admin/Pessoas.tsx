@@ -46,7 +46,7 @@ export default function Pessoas() {
   async function excluir(u: Usuario) {
     const ok = window.confirm(
       `Excluir ${u.nome} (${u.email}) de vez?\n\n` +
-      '• O acesso ao ELO é apagado.\n• Os chamados que essa pessoa abriu são apagados.\n• Mensagens e comentários dela ficam sem autor.\n\n' +
+      '• O acesso ao ELO é apagado.\n• Os chamados que essa pessoa abriu continuam no histórico, como "Pessoa excluída" (sem nome, setor, ramal ou equipamento).\n• Chamados dela ainda abertos são encerrados automaticamente.\n• Mensagens e comentários dela ficam sem o nome.\n\n' +
       'Se a pessoa só saiu da empresa, prefira desmarcar "Ativo": o histórico fica guardado.\n\nEssa ação não pode ser desfeita.',
     );
     if (!ok) return;

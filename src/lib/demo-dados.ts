@@ -1,4 +1,4 @@
-import type { Artigo, Categoria, Setor, Status, Urgencia, Usuario } from './types';
+import type { Artigo, Categoria, RespostaPronta, Setor, Status, Urgencia, Usuario } from './types';
 
 /** Dados de exemplo do MODO DEMONSTRAÇÃO (iguais aos de supabase/demo-data.sql) */
 export const SETORES: Setor[] = ['Fiscal', 'Contábil', 'Pessoal/DP', 'Financeiro', 'Atendimento', 'Diretoria', 'T.I.'].map((nome, i) => ({ id: i + 1, nome }));
@@ -72,4 +72,20 @@ export const ARTIGOS: Artigo[] = [
     conteudo: 'Veja se o cabo de rede do telefone está bem encaixado.\nTire o telefone da tomada, espere 10 segundos e ligue de novo.\nSe usar headset, teste sem ele.\nAinda mudo? Abra um chamado informando o número do ramal.' },
   { id: 7, titulo: 'Certificado digital não aparece', resumo: 'Confira se o token está conectado e reinicie o navegador.', categoria_id: cat('Sistemas'), palavras_chave: 'certificado digital token e-cnpj ecnpj ecac sefaz assinatura',
     conteudo: 'Confira se o token ou cartão está bem encaixado na USB.\nFeche todas as janelas do navegador e abra de novo.\nSe o certificado venceu, avise a T.I. com antecedência para renovar.' },
+];
+
+/** Respostas prontas de exemplo (iguais às da migração 0010). {nome} = primeiro nome do solicitante */
+export const RESPOSTAS_PRONTAS: RespostaPronta[] = [
+  { id: 1, titulo: 'Reiniciar e testar', categoria_id: null, ativo: true, usos: 0,
+    texto: 'Oi, {nome}! Pode reiniciar o computador (Iniciar > Ligar/Desligar > Reiniciar) e me dizer se resolveu? Desligar não é a mesma coisa.' },
+  { id: 2, titulo: 'Pedir um print', categoria_id: null, ativo: true, usos: 0,
+    texto: 'Oi, {nome}! Pode mandar um print da tela com a mensagem de erro? É só apertar a tecla Print Screen e colar aqui com Ctrl+V.' },
+  { id: 3, titulo: 'Já estou vendo', categoria_id: null, ativo: true, usos: 0,
+    texto: 'Oi, {nome}! Já peguei seu chamado e estou olhando. Te aviso aqui assim que tiver novidade.' },
+  { id: 4, titulo: 'Resolvido, confirmar', categoria_id: null, ativo: true, usos: 0,
+    texto: 'Pronto, {nome}! Fiz o ajuste. Pode testar e me dizer se ficou tudo certo?' },
+  { id: 5, titulo: 'Outras pessoas sem internet?', categoria_id: cat('Internet / Wi-Fi'), ativo: true, usos: 0,
+    texto: 'Oi, {nome}! Outras pessoas da sua sala também estão sem internet, ou só você?' },
+  { id: 6, titulo: 'Papel preso', categoria_id: cat('Impressora'), ativo: true, usos: 0,
+    texto: 'Oi, {nome}! Não puxe o papel com força, por favor. Já estou indo até a impressora.' },
 ];

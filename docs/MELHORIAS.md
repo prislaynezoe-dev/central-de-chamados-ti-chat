@@ -1,10 +1,10 @@
 # Melhorias futuras sugeridas
 
 ## Fase 2 (próximos 1–2 meses)
-1. **Tela de base de conhecimento** para a T.I. criar e editar artigos sem abrir o Supabase, e página "Ajuda" para o colaborador navegar.
+1. ~~Tela de base de conhecimento~~ (feito na v17). Falta a página **"Ajuda"** para o colaborador navegar pelos artigos sem abrir chamado.
 2. **SLA configurável pela tela** (por categoria e urgência) e horário comercial (o prazo não correr à noite nem no fim de semana).
 3. **Relatórios** com gráficos: chamados por setor, categorias recorrentes, tempo de resolução por mês, e exportação em PDF.
-4. **Respostas prontas** (templates) na conversa: "Reinicie o computador e me diga se resolveu", etc.
+4. ~~Respostas prontas na conversa~~ (feito na v17).
 5. **Aviso no navegador** (notificação push) para a T.I. quando entra chamado "Estou parado".
 
 ## Fase 3

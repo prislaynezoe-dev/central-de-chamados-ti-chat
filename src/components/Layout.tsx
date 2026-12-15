@@ -1,4 +1,4 @@
-import { Inbox, KeyRound, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
+import { BookOpen, Clock, Inbox, KeyRound, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -40,9 +40,15 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
           </Link>
           <nav className="flex flex-wrap items-center gap-1" aria-label="Menu principal">
             {ehTI && (
-              <NavLink to="/ti" className={itemMenu}>
+              <NavLink to="/ti" end className={itemMenu}>
                 <LayoutDashboard className="h-5 w-5" aria-hidden />
                 <span>Painel</span>
+              </NavLink>
+            )}
+            {ehTI && (
+              <NavLink to="/ti/conhecimento" className={itemMenu} title="Artigos de ajuda e respostas prontas">
+                <BookOpen className="h-5 w-5" aria-hidden />
+                <span>Conhecimento</span>
               </NavLink>
             )}
             <NavLink to={ehTI ? '/meus' : '/'} end className={itemMenu}>
@@ -53,6 +59,12 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
               <NavLink to="/admin/pessoas" className={itemMenu}>
                 <Users className="h-5 w-5" aria-hidden />
                 <span>Pessoas</span>
+              </NavLink>
+            )}
+            {ehAdmin && (
+              <NavLink to="/admin/prazos" className={itemMenu}>
+                <Clock className="h-5 w-5" aria-hidden />
+                <span>Prazos</span>
               </NavLink>
             )}
             <button

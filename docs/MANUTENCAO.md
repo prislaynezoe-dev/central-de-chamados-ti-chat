@@ -46,7 +46,7 @@ O segredo criado no passo 2.3 do PUBLICAR.md vence (normalmente em 24 meses). **
 - O sistema guarda só nome, e-mail, setor, ramal e equipamento.
 - Anexos ficam em área privada; só o próprio solicitante e a T.I. abrem, por links que expiram em 1 hora.
 - Oriente a equipe: **não anexar documentos de clientes** (guias, balancetes, folha). Para mostrar um erro, use print só da mensagem.
-- Para apagar os dados de alguém que saiu: Supabase → **Authentication → Users** → excluir. Os chamados dele saem junto se você primeiro rodar `delete from chamados where solicitante_id = 'ID-DA-PESSOA';`.
+- Para apagar os dados de alguém que saiu: no ELO, perfil T.I. → **Pessoas** → **Excluir** (ou, no SQL Editor, `select excluir_usuario('email@da.pessoa');`). O login e o perfil são apagados; os chamados ficam no histórico como "Pessoa excluída". Não exclua direto em Authentication → Users: o banco recusa enquanto a pessoa tiver chamados.
 
 ## Custos
 
