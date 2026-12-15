@@ -2,6 +2,7 @@ import { idSessaoDemo } from '../api-demo';
 import { SETORES, USUARIOS } from '../demo-dados';
 import type { ChatApi, ConversaChat, MensagemChat, TipoCanal } from './tipos';
 import { validarAnexo } from './tipos';
+import { tipoDoArquivo } from '../anexos';
 
 /* MODO DEMONSTRAÇÃO do chat: guarda tudo no navegador e usa BroadcastChannel
    para as mensagens chegarem "em tempo real" entre abas abertas. */
@@ -195,7 +196,7 @@ export function criarChatDemo(): ChatApi {
       if (dados && anexo) {
         const path = `${canalId}/${uid}/${Date.now()}-${anexo.name}`;
         b.anexos[path] = dados;
-        anexoCampos = { anexo_path: path, anexo_nome: anexo.name, anexo_tipo: anexo.type, anexo_tamanho: anexo.size };
+        anexoCampos = { anexo_path: path, anexo_nome: anexo.name, anexo_tipo: tipoDoArquivo(anexo), anexo_tamanho: anexo.size };
       }
       const m: MensagemChat = {
         id: b.ids++, canal_id: canalId, autor_id: uid, texto: texto.trim().slice(0, 4000), anexo_path: null, anexo_nome: null,

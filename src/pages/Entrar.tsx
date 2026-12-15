@@ -42,6 +42,15 @@ export default function Entrar() {
 
   useEffect(() => setErro(''), [modo]);
 
+  // Volta do login Microsoft com erro (ex.: acesso bloqueado ou aguardando liberação)
+  useEffect(() => {
+    const p = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+    const desc = p.get('error_description');
+    if (!desc) return;
+    setErro(/banned/i.test(desc) ? 'Seu acesso ao ELO está desativado ou aguardando liberação. Fale com a T.I.' : desc);
+    history.replaceState(null, '', location.pathname);
+  }, []);
+
   async function executar(acao: () => Promise<void>) {
     setErro('');
     setEnviando(true);

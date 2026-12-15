@@ -1,6 +1,7 @@
-import { FileText, Hash, Megaphone, Users } from 'lucide-react';
+import { FileSpreadsheet, FileText, Hash, Megaphone, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
+import { ehPlanilha, rotuloTipo } from '../../lib/anexos';
 import type { ConversaChat, MensagemChat } from '../../lib/chat/tipos';
 
 const CORES = [
@@ -88,10 +89,10 @@ export function Anexo({ m, minha }: { m: MensagemChat; minha: boolean }) {
       rel="noopener noreferrer"
       className={`mb-1 flex items-center gap-3 rounded-xl px-3 py-2 ${minha ? 'bg-white/15' : 'bg-slate-100 dark:bg-slate-700'}`}
     >
-      <FileText className="h-6 w-6 shrink-0" aria-hidden />
+      {ehPlanilha(m.anexo_tipo) ? <FileSpreadsheet className="h-6 w-6 shrink-0" aria-hidden /> : <FileText className="h-6 w-6 shrink-0" aria-hidden />}
       <span className="min-w-0">
         <span className="block truncate font-semibold">{m.anexo_nome}</span>
-        <span className="block text-[13px] opacity-80">PDF · {tamanhoArquivo(m.anexo_tamanho)}</span>
+        <span className="block text-[13px] opacity-80">{rotuloTipo(m.anexo_tipo)} · {tamanhoArquivo(m.anexo_tamanho)}</span>
       </span>
     </a>
   );

@@ -5,12 +5,12 @@ import { ArtigoAjuda } from '../components/ArtigoAjuda';
 import { Layout } from '../components/Layout';
 import { Carregando, Girando, IconeCategoria, MensagemErro, textoErro } from '../components/ui';
 import { api } from '../lib/api';
+import { ACEITA_ANEXO, validarArquivo } from '../lib/anexos';
 import { useAviso } from '../lib/aviso';
 import { URGENCIA } from '../lib/formato';
 import { sugerirArtigos } from '../lib/sugestoes';
 import type { Artigo, Categoria, Chamado, Urgencia } from '../lib/types';
 
-const TIPOS_ACEITOS = 'image/png,image/jpeg,image/webp,image/gif,application/pdf';
 
 export default function NovoChamado() {
   const [categorias, setCategorias] = useState<Categoria[] | null>(null);
@@ -42,8 +42,8 @@ export default function NovoChamado() {
 
   function escolherArquivo(f: File | null | undefined) {
     if (!f) return;
-    if (f.size > 10 * 1024 * 1024) return setErro('O arquivo é grande demais. Envie uma imagem ou PDF de até 10 MB.');
-    if (!TIPOS_ACEITOS.split(',').includes(f.type)) return setErro('Esse tipo de arquivo não é aceito. Envie uma imagem (print/foto) ou PDF.');
+    const problema = validarArquivo(f);
+    if (problema) return setErro(problema);
     setErro('');
     setAnexo(f);
   }
@@ -157,11 +157,11 @@ export default function NovoChamado() {
           </div>
 
           {sugestoes.map((a) => (
-            <ArtigoAjuda key={a.id} artigo={a} aoResolver={() => { aviso('Que bom que deu certo!'); navegar('/'); }} />
+            <ArtigoAjuda key={a.id} artigo={a} aoResolver={() => { api.artigoResolveu(a.id).catch(() => {}); aviso('Que bom que deu certo!'); navegar('/'); }} />
           ))}
 
           <div>
-            <input ref={arquivoRef} type="file" accept={TIPOS_ACEITOS} className="sr-only" id="anexo" onChange={(e) => escolherArquivo(e.target.files?.[0])} />
+            <input ref={arquivoRef} type="file" accept={ACEITA_ANEXO} className="sr-only" id="anexo" onChange={(e) => escolherArquivo(e.target.files?.[0])} />
             {anexo ? (
               <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
                 <Paperclip className="h-5 w-5 text-brand-700 dark:text-brand-300" aria-hidden />
@@ -172,7 +172,7 @@ export default function NovoChamado() {
               </div>
             ) : (
               <label htmlFor="anexo" className="flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-dashed border-slate-400 px-4 py-3 font-semibold text-brand-700 transition hover:bg-white dark:border-slate-500 dark:text-brand-300 dark:hover:bg-slate-800">
-                <Paperclip className="h-5 w-5" aria-hidden /> Anexar print ou foto (opcional)
+                <Paperclip className="h-5 w-5" aria-hidden /> Anexar print, foto, PDF ou planilha (opcional)
               </label>
             )}
           </div>

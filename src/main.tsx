@@ -5,6 +5,7 @@ import './index.css';
 import { ProvedorAvisos } from './lib/aviso';
 import { ProvedorSessao } from './lib/sessao';
 import { ProvedorChat } from './lib/chat/contexto';
+import { ProvedorNotificacoes } from './lib/notificacoes';
 import { aplicarTemaSalvo } from './lib/tema';
 
 aplicarTemaSalvo();
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
     <ProvedorAvisos>
       <ProvedorSessao>
         <ProvedorChat>
-          <App />
+          <ProvedorNotificacoes>
+            <App />
+          </ProvedorNotificacoes>
         </ProvedorChat>
       </ProvedorSessao>
     </ProvedorAvisos>

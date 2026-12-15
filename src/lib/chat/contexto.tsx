@@ -3,6 +3,7 @@ import { useAviso } from '../aviso';
 import { useSessao } from '../sessao';
 import { chatApi } from './api-chat';
 import { tocarPlim } from './som';
+import { foraDaTela, mostrarAvisoTela } from '../aviso-tela';
 import type { ConversaChat, MensagemChat, PessoaChat } from './tipos';
 
 type Ouvinte = (m: MensagemChat, tipo: 'INSERT' | 'UPDATE') => void;
@@ -75,13 +76,15 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
         ) ?? cs,
       );
       if (aberta && !minha) chatApi.marcarLido(m.canal_id);
-      if (!minha && !aberta && !conv?.silenciado) {
+      if (!minha && !conv?.silenciado) {
+        // som a cada mensagem nova (também com a conversa aberta)
         tocarPlim();
-        if (abertoRef.current === null || abertoRef.current !== m.canal_id) {
-          const autor = pessoasRef.current.get(m.autor_id ?? '')?.nome.split(' ')[0] ?? 'Alguém';
-          const onde = conv && conv.tipo !== 'direto' ? ` em ${conv.tipo === 'grupo' ? conv.nome : `#${conv.nome}`}` : '';
-          aviso(`${autor}${onde}: ${m.texto ? m.texto.slice(0, 60) : 'enviou um anexo'}`);
-        }
+        const autor = pessoasRef.current.get(m.autor_id ?? '')?.nome.split(' ')[0] ?? 'Alguém';
+        const onde = conv && conv.tipo !== 'direto' ? ` em ${conv.tipo === 'grupo' ? conv.nome : `#${conv.nome}`}` : '';
+        const resumo = m.texto ? m.texto.slice(0, 120) : 'Enviou um anexo';
+        if (!aberta && abertoRef.current !== m.canal_id) aviso(`${autor}${onde}: ${resumo.slice(0, 60)}`);
+        // ELO minimizado, em outra aba ou atrás de outro programa: aviso do sistema
+        if (foraDaTela()) mostrarAvisoTela(`${autor}${onde}`, resumo, `/chat/${m.canal_id}`, `chat-${m.canal_id}`);
       }
     });
     const aoVoltar = () => { if (document.visibilityState === 'visible') recarregar(); };

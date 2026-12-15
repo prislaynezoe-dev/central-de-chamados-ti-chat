@@ -6,6 +6,7 @@ import { Conversa } from '../components/Conversa';
 import { Layout } from '../components/Layout';
 import { LinhaDoTempo } from '../components/LinhaDoTempo';
 import { Carregando, Girando, IconeCategoria, MensagemErro, SeloStatus, textoErro } from '../components/ui';
+import { ehPlanilha } from '../lib/anexos';
 import { api } from '../lib/api';
 import { useAviso } from '../lib/aviso';
 import { atrasado, dataHora, PRIORIDADE, proximoPasso, ROTULO_STATUS_TI, ORDEM_STATUS, textoPrazo, URGENCIA } from '../lib/formato';
@@ -65,7 +66,7 @@ export default function Chamado() {
             </p>
             {c.anexo_url && (
               <a href={c.anexo_url} target="_blank" rel="noreferrer" className="link mt-2 inline-flex items-center gap-1">
-                <Paperclip className="h-4 w-4" aria-hidden /> Ver anexo
+                <Paperclip className="h-4 w-4" aria-hidden /> {ehPlanilha(c.anexo_url.split('?')[0]) ? 'Baixar planilha' : 'Ver anexo'}
               </a>
             )}
           </header>
@@ -92,6 +93,8 @@ export default function Chamado() {
             visaoTI={visaoTI}
             souSolicitante={souSolicitante}
             aguardandoResposta={c.status === 'aguardando'}
+            categoriaId={c.categoria_id}
+            nomeSolicitante={c.solicitante_nome}
             aoEnviar={carregar}
           />
         </div>

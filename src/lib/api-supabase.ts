@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Api } from './api';
-import type { Chamado, Comentario, Evento, Usuario } from './types';
+import { PESSOA_EXCLUIDA } from './types';
+import { hhmm } from './expediente';
+import { tipoDoArquivo, validarArquivo } from './anexos';
+import type { Chamado, Comentario, Evento, Expediente, Usuario } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const SELECT_CHAMADO = `*,
@@ -13,7 +16,7 @@ function paraChamado(r: any): Chamado {
     id: r.id,
     protocolo: r.protocolo,
     solicitante_id: r.solicitante_id,
-    solicitante_nome: r.solicitante?.nome ?? '',
+    solicitante_nome: r.solicitante?.nome ?? (r.solicitante_id ? '' : PESSOA_EXCLUIDA),
     solicitante_setor: r.solicitante?.setor?.nome ?? null,
     solicitante_ramal: r.solicitante?.ramal ?? null,
     solicitante_equipamento: r.solicitante?.equipamento ?? null,
@@ -44,13 +47,21 @@ function paraUsuario(r: any): Usuario {
 /** Converte erros técnicos em mensagens gentis */
 export function erroAmigavel(e: { message?: string } | null): never {
   const m = e?.message ?? '';
+  if (/banned/i.test(m)) throw new Error('Seu acesso ao ELO está desativado ou aguardando liberação. Fale com a T.I.');
   if (/Invalid login credentials/i.test(m)) throw new Error('E-mail ou senha não conferem. Confira e tente de novo.');
   if (/Email not confirmed/i.test(m)) throw new Error('Falta confirmar seu e-mail. Veja a mensagem que enviamos para sua caixa de entrada.');
   if (/Failed to fetch|NetworkError/i.test(m)) throw new Error('Parece que você está sem internet. Confira a conexão e tente de novo.');
   if (/payload too large|exceeded the maximum/i.test(m)) throw new Error('O arquivo é grande demais. Envie uma imagem ou PDF de até 10 MB.');
-  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar o arquivo supabase/ATUALIZAR-V4-ATE-V12.sql no Supabase.');
-  if (/mime type/i.test(m)) throw new Error('Esse tipo de arquivo não é aceito. Envie uma imagem (print/foto) ou PDF.');
+  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar no Supabase o arquivo de atualização mais recente (supabase/ATUALIZAR-V17.sql ou ATUALIZAR-V4-ATE-V12.sql).');
+  if (/mime type/i.test(m)) throw new Error('Esse tipo de arquivo não é aceito. Envie uma imagem (print/foto), PDF ou planilha Excel.');
   throw new Error(m || 'Algo deu errado. Tente de novo em instantes.');
+}
+
+function erroPrazos(e: { message?: string; code?: string } | null): never {
+  if (/expediente_config|feriados/.test(e?.message ?? '') && /(does not exist|schema cache|find)/i.test(e?.message ?? ''))
+    throw new Error('Falta instalar o horário comercial: rode o arquivo supabase/ATUALIZAR-V16.sql no SQL Editor do Supabase.');
+  if (/expediente_/.test(e?.message ?? '')) throw new Error('Confira os horários: o fim precisa ser depois do início e o almoço precisa ficar dentro do expediente.');
+  erroAmigavel(e);
 }
 
 export function criarApiSupabase(sb: SupabaseClient): Api {
@@ -64,10 +75,11 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
 
   async function enviarAnexo(arquivo: File | null | undefined): Promise<string | null> {
     if (!arquivo) return null;
-    if (arquivo.size > 10 * 1024 * 1024) throw new Error('O arquivo é grande demais. Envie uma imagem ou PDF de até 10 MB.');
+    const problema = validarArquivo(arquivo);
+    if (problema) throw new Error(problema);
     const nome = arquivo.name.normalize('NFD').replace(/[^\w.-]+/g, '_');
     const caminho = `${await uid()}/${Date.now()}-${nome}`;
-    const { error } = await sb.storage.from('anexos').upload(caminho, arquivo, { contentType: arquivo.type });
+    const { error } = await sb.storage.from('anexos').upload(caminho, arquivo, { contentType: tipoDoArquivo(arquivo)! });
     if (error) erroAmigavel(error);
     return caminho;
   }
@@ -181,8 +193,8 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
       const comentarios: Comentario[] = await Promise.all(
         (com.data ?? []).map(async (r: any) => ({
           id: r.id, chamado_id: r.chamado_id, autor_id: r.autor_id,
-          autor_nome: r.autor?.nome ?? 'ELO',
-          autor_eh_ti: r.autor_id !== chamado.solicitante_id,
+          autor_nome: r.autor?.nome ?? (r.autor_excluido ? PESSOA_EXCLUIDA : 'ELO'),
+          autor_eh_ti: r.autor_excluido ? r.autor_excluido === 'equipe' : r.autor_id !== chamado.solicitante_id,
           texto: r.texto, interno: r.interno, anexo_url: await assinar(r.anexo_path), criado_em: r.criado_em,
         })),
       );
@@ -220,6 +232,106 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
       const { data, error } = await sb.from('artigos').select('*').eq('publicado', true);
       if (error) erroAmigavel(error);
       return data;
+    },
+    async artigoResolveu(id) {
+      // Só estatística: se o banco ainda não tiver a v17, não atrapalha a pessoa
+      await sb.rpc('artigo_resolveu', { p_artigo: id });
+    },
+
+    // ---- Base de conhecimento (só T.I.; o banco garante pelas regras de acesso) ----
+    async todosArtigos() {
+      const { data, error } = await sb.from('artigos').select('*').order('titulo');
+      if (error) erroAmigavel(error);
+      return data;
+    },
+    async salvarArtigo({ id, ...dados }) {
+      const campos = {
+        titulo: dados.titulo.trim(), resumo: dados.resumo.trim(), conteudo: dados.conteudo.trim(),
+        categoria_id: dados.categoria_id, palavras_chave: dados.palavras_chave.trim(), publicado: dados.publicado ?? true,
+      };
+      const q = id ? sb.from('artigos').update(campos).eq('id', id) : sb.from('artigos').insert(campos);
+      const { data, error } = await q.select('*').single();
+      if (error) erroAmigavel(error);
+      return data;
+    },
+    async excluirArtigo(id) {
+      const { error } = await sb.from('artigos').delete().eq('id', id);
+      if (error) erroAmigavel(error);
+    },
+    async respostasProntas() {
+      const { data, error } = await sb.from('respostas_prontas').select('*').order('titulo');
+      if (error) erroAmigavel(error);
+      return data;
+    },
+    async salvarRespostaPronta({ id, ...dados }) {
+      const campos = { titulo: dados.titulo.trim(), texto: dados.texto.trim(), categoria_id: dados.categoria_id, ativo: dados.ativo, atualizado_em: new Date().toISOString() };
+      const q = id ? sb.from('respostas_prontas').update(campos).eq('id', id) : sb.from('respostas_prontas').insert(campos);
+      const { data, error } = await q.select('*').single();
+      if (error) erroAmigavel(error);
+      return data;
+    },
+    async excluirRespostaPronta(id) {
+      const { error } = await sb.from('respostas_prontas').delete().eq('id', id);
+      if (error) erroAmigavel(error);
+    },
+    async respostaProntaUsada(id) {
+      await sb.rpc('resposta_pronta_usada', { p_resposta: id });
+    },
+
+    async expediente() {
+      const { data, error } = await sb.from('expediente_config').select('*').eq('id', 1).single();
+      if (error) erroPrazos(error);
+      return {
+        ativo: data.ativo, fuso: data.fuso, dias: data.dias ?? [],
+        inicio: hhmm(data.inicio)!, fim: hhmm(data.fim)!,
+        almoco_inicio: hhmm(data.almoco_inicio), almoco_fim: hhmm(data.almoco_fim),
+      } satisfies Expediente;
+    },
+    async salvarExpediente(d) {
+      const { error } = await sb.from('expediente_config')
+        .update({ ...d, atualizado_em: new Date().toISOString() })
+        .eq('id', 1);
+      if (error) erroPrazos(error);
+    },
+    async feriados() {
+      const { data, error } = await sb.from('feriados').select('*').order('data');
+      if (error) erroPrazos(error);
+      return data;
+    },
+    async adicionarFeriado(f) {
+      const { error } = await sb.from('feriados').insert({ data: f.data, descricao: f.descricao.trim() });
+      if (error) {
+        if (error.code === '23505') throw new Error('Essa data já está na lista de feriados.');
+        erroPrazos(error);
+      }
+    },
+    async removerFeriado(data) {
+      const { error } = await sb.from('feriados').delete().eq('data', data);
+      if (error) erroPrazos(error);
+    },
+    async alterarSlaCategoria(categoriaId, horas) {
+      const { error } = await sb.from('categorias').update({ sla_horas: horas }).eq('id', categoriaId);
+      if (error) erroAmigavel(error);
+    },
+
+    // ---- Notificações (sino) ----
+    async notificacoes() {
+      const { data, error } = await sb.from('notificacoes').select('*').order('id', { ascending: false }).limit(50);
+      if (error) {
+        if (/notificacoes/.test(error.message) && /(does not exist|schema cache|find)/i.test(error.message)) return [];
+        erroAmigavel(error);
+      }
+      return data ?? [];
+    },
+    async marcarNotificacoesLidas(ids) {
+      await sb.rpc('marcar_notificacoes_lidas', { p_ids: ids && ids.length ? ids : null });
+    },
+    aoNotificar(usuarioId, cb) {
+      const canal = sb
+        .channel('notificacoes-' + usuarioId)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notificacoes', filter: `usuario_id=eq.${usuarioId}` }, (p) => cb(p.new as any))
+        .subscribe();
+      return () => { sb.removeChannel(canal); };
     },
   };
 }

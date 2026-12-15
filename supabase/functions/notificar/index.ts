@@ -51,8 +51,16 @@ function html(titulo: string, corpo: string, ch: Chamado) {
   </div></body></html>`;
 }
 
+/** Compara sem vazar pelo tempo de resposta */
+function iguais(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
 function escapar(s: string) {
-  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
 async function enviar(para: string | undefined | null, assunto: string, corpoHtml: string) {
@@ -66,10 +74,12 @@ async function enviar(para: string | undefined | null, assunto: string, corpoHtm
 }
 
 Deno.serve(async (req) => {
+  // v18: sem WEBHOOK_SECRET configurado a função recusa tudo (antes aceitava qualquer chamada)
   const segredo = Deno.env.get('WEBHOOK_SECRET');
-  if (segredo && req.headers.get('x-webhook-secret') !== segredo) {
+  if (!segredo || !iguais(req.headers.get('x-webhook-secret') ?? '', segredo)) {
     return new Response('não autorizado', { status: 401 });
   }
+  if (req.method !== 'POST') return new Response('ignorado', { status: 405 });
   const { table, type, record } = await req.json();
   if (type !== 'INSERT' || !record) return new Response('ignorado');
 

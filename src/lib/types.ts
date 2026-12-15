@@ -31,10 +31,26 @@ export interface Usuario {
   trocar_senha?: boolean;
 }
 
+/** Aviso do sino (cada nova etapa de um chamado) */
+export interface Notificacao {
+  id: number;
+  tipo: string;
+  titulo: string;
+  texto: string;
+  link: string | null;
+  chamado_id: number | null;
+  lida: boolean;
+  criada_em: string;
+}
+
+/** Nome mostrado no lugar de quem foi excluído do ELO */
+export const PESSOA_EXCLUIDA = 'Pessoa excluída';
+
 export interface Chamado {
   id: number;
   protocolo: string;
-  solicitante_id: string;
+  /** null = a pessoa foi excluída (o chamado fica no histórico, anonimizado) */
+  solicitante_id: string | null;
   solicitante_nome: string;
   solicitante_setor: string | null;
   solicitante_ramal: string | null;
@@ -87,7 +103,28 @@ export interface Artigo {
   conteudo: string;
   categoria_id: number | null;
   palavras_chave: string;
+  /** false = rascunho: só a T.I. vê, não aparece nas sugestões */
+  publicado?: boolean;
+  atualizado_em?: string;
+  /** Quantas vezes alguém clicou "Resolveu! Não preciso mais" */
+  resolveu?: number;
 }
+
+export type NovoArtigo = Omit<Artigo, 'id' | 'atualizado_em' | 'resolveu'> & { id?: number };
+
+/** Texto pronto que a T.I. insere na conversa do chamado. {nome} = primeiro nome do solicitante */
+export interface RespostaPronta {
+  id: number;
+  titulo: string;
+  texto: string;
+  /** null = serve para qualquer categoria */
+  categoria_id: number | null;
+  ativo: boolean;
+  usos: number;
+  atualizado_em?: string;
+}
+
+export type NovaRespostaPronta = Omit<RespostaPronta, 'id' | 'usos' | 'atualizado_em'> & { id?: number };
 
 export interface DetalheChamado {
   chamado: Chamado;
@@ -116,4 +153,25 @@ export interface Indicadores {
   resolvidos_hoje: number;
   tempo_medio_resposta_min: number | null;
   satisfacao_media: number | null;
+}
+
+/** Horário comercial usado para contar o prazo (SLA) dos chamados */
+export interface Expediente {
+  /** false = prazo corrido, 24h por dia (como era antes) */
+  ativo: boolean;
+  fuso: string;
+  /** 1 = segunda … 7 = domingo */
+  dias: number[];
+  /** 'HH:MM' */
+  inicio: string;
+  fim: string;
+  /** null = sem pausa de almoço */
+  almoco_inicio: string | null;
+  almoco_fim: string | null;
+}
+
+export interface Feriado {
+  /** 'AAAA-MM-DD' */
+  data: string;
+  descricao: string;
 }

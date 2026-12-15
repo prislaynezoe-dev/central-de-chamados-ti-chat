@@ -81,11 +81,5 @@ export interface ChatApi {
   presenca(meuId: string, cb: (online: Set<string>) => void): () => void;
 }
 
-export const TIPOS_ANEXO = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
-export const LIMITE_ANEXO = 10 * 1024 * 1024;
-
-export function validarAnexo(f: File): string | null {
-  if (!TIPOS_ANEXO.includes(f.type)) return 'Esse tipo de arquivo não é aceito. Envie uma imagem ou um PDF.';
-  if (f.size > LIMITE_ANEXO) return 'O arquivo é grande demais. O limite é 10 MB.';
-  return null;
-}
+export { TIPOS_ANEXO, LIMITE_ANEXO } from '../anexos';
+export { validarArquivo as validarAnexo } from '../anexos';

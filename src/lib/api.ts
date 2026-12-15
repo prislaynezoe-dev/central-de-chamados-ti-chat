@@ -1,5 +1,5 @@
 import type {
-  AlteracaoChamado, Artigo, Categoria, Chamado, DetalheChamado, NovoChamado, Setor, Usuario,
+  AlteracaoChamado, Artigo, Categoria, Chamado, DetalheChamado, Expediente, Feriado, NovaRespostaPronta, NovoArtigo, NovoChamado, Notificacao, RespostaPronta, Setor, Usuario,
 } from './types';
 
 /** Tudo o que as telas precisam do "back-end". Há duas implementações:
@@ -33,7 +33,36 @@ export interface Api {
   avaliar(chamadoId: number, nota: number, comentario: string): Promise<void>;
   reabrir(chamadoId: number, motivo: string): Promise<void>;
 
+  /** Artigos publicados (usados nas sugestões ao abrir chamado) */
   artigos(): Promise<Artigo[]>;
+  /** Alguém clicou "Resolveu!" num artigo sugerido: soma no contador */
+  artigoResolveu(id: number): Promise<void>;
+
+  // ---- Base de conhecimento (só T.I.) ----
+  /** Todos os artigos, inclusive rascunhos */
+  todosArtigos(): Promise<Artigo[]>;
+  salvarArtigo(a: NovoArtigo): Promise<Artigo>;
+  excluirArtigo(id: number): Promise<void>;
+  respostasProntas(): Promise<RespostaPronta[]>;
+  salvarRespostaPronta(r: NovaRespostaPronta): Promise<RespostaPronta>;
+  excluirRespostaPronta(id: number): Promise<void>;
+  respostaProntaUsada(id: number): Promise<void>;
+
+  /** Prazos (SLA): horário comercial, feriados e horas por categoria. Só T.I. altera. */
+  expediente(): Promise<Expediente>;
+  salvarExpediente(dados: Expediente): Promise<void>;
+  feriados(): Promise<Feriado[]>;
+  adicionarFeriado(f: Feriado): Promise<void>;
+  removerFeriado(data: string): Promise<void>;
+  alterarSlaCategoria(categoriaId: number, horas: number): Promise<void>;
+
+  // ---- Notificações (sino) ----
+  /** Últimos 50 avisos da pessoa (etapas dos chamados) */
+  notificacoes(): Promise<Notificacao[]>;
+  /** Sem ids = marca todas */
+  marcarNotificacoesLidas(ids?: number[]): Promise<void>;
+  /** Tempo real: aviso novo para esta pessoa */
+  aoNotificar(usuarioId: string, cb: (n: Notificacao) => void): () => void;
 }
 
 import { criarApiDemo } from './api-demo';

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Marca } from './Marca';
+import { Sino } from './Sino';
 import { useChatOpcional } from '../lib/chat/contexto';
 import { useSessao } from '../lib/sessao';
 import { alternarTema, temaEscuro } from '../lib/tema';
@@ -52,6 +53,7 @@ export function Modulos() {
             <Contador n={n} className="right-2 top-1 ring-marinho" />
           </NavLink>
         ))}
+        <Sino variante="lateral" />
         <div className="mt-auto flex flex-col items-center gap-1">
           <button
             className="flex h-11 w-11 items-center justify-center rounded-xl text-white/65 hover:bg-white/10 hover:text-white"
@@ -81,7 +83,7 @@ export function Modulos() {
       </nav>
 
       {/* Celular: abas embaixo */}
-      <nav aria-label="Módulos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 md:hidden">
+      <nav aria-label="Módulos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 md:hidden">
         {itens.map(({ para, rotulo, Icone, ativo, n }) => (
           <NavLink
             key={rotulo}
@@ -96,6 +98,7 @@ export function Modulos() {
             {rotulo}
           </NavLink>
         ))}
+        <Sino variante="celular" />
       </nav>
     </>
   );

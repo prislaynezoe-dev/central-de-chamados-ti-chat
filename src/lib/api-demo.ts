@@ -1,23 +1,51 @@
 import type { Api } from './api';
-import { ARTIGOS, CATEGORIAS, CHAMADOS_EXEMPLO, SETORES, USUARIOS } from './demo-dados';
-import type { Chamado, Comentario, Evento, Prioridade, Status, Urgencia, Usuario } from './types';
+import { ARTIGOS, CATEGORIAS, CHAMADOS_EXEMPLO, RESPOSTAS_PRONTAS, SETORES, USUARIOS } from './demo-dados';
+import { PESSOA_EXCLUIDA } from './types';
+import { EXPEDIENTE_PADRAO, minutosUteisEntre, somarMinutosUteis } from './expediente';
+import type { Artigo, Categoria, Chamado, Comentario, Evento, Expediente, Feriado, Prioridade, RespostaPronta, Status, Urgencia, Usuario } from './types';
 
 /* MODO DEMONSTRAÇÃO: imita o banco (inclusive as regras de negócio e de acesso)
    guardando tudo no navegador. Ótimo para conhecer o sistema sem configurar nada. */
 
 interface ChamadoBruto {
-  id: number; protocolo: string; solicitante_id: string; categoria_id: number; descricao: string;
+  id: number; protocolo: string; solicitante_id: string | null; categoria_id: number; descricao: string;
   urgencia: Urgencia; prioridade: Prioridade; status: Status; responsavel_id: string | null;
   prazo_em: string; anexo_url: string | null; criado_em: string; atualizado_em: string;
   primeira_resposta_em: string | null; aguardando_desde: string | null; resolvido_em: string | null;
   avaliacao: number | null; avaliacao_comentario: string | null;
 }
-interface ComentarioBruto { id: number; chamado_id: number; autor_id: string | null; texto: string; interno: boolean; anexo_url: string | null; criado_em: string }
+interface ComentarioBruto { id: number; chamado_id: number; autor_id: string | null; autor_excluido?: 'solicitante' | 'equipe' | null; texto: string; interno: boolean; anexo_url: string | null; criado_em: string }
 interface EventoBruto { id: number; chamado_id: number; tipo: Evento['tipo']; de: string | null; para: string | null; autor_id: string | null; criado_em: string }
-interface Banco { usuarios: Usuario[]; chamados: ChamadoBruto[]; comentarios: ComentarioBruto[]; eventos: EventoBruto[]; seq: Record<string, number>; ids: number }
+interface Banco {
+  usuarios: Usuario[]; chamados: ChamadoBruto[]; comentarios: ComentarioBruto[]; eventos: EventoBruto[]; seq: Record<string, number>; ids: number;
+  /** v17: base de conhecimento editável (bancos antigos do navegador não têm; ver carregar()) */
+  artigos?: Artigo[]; respostas?: RespostaPronta[];
+}
 
 const CHAVE = 'central-chamados-demo-v1';
 const CHAVE_SESSAO = 'central-chamados-demo-sessao';
+const CHAVE_PRAZOS = 'central-chamados-demo-prazos';
+
+/* Prazos (SLA) do modo demonstração: horário comercial, feriados e horas por categoria */
+interface Prazos { expediente: Expediente; feriados: Feriado[]; sla: Record<number, number> }
+function prazos(): Prazos {
+  const s = localStorage.getItem(CHAVE_PRAZOS);
+  const p = s ? (JSON.parse(s) as Partial<Prazos>) : {};
+  return {
+    expediente: p.expediente ?? EXPEDIENTE_PADRAO,
+    feriados: p.feriados ?? [
+      { data: '2026-12-25', descricao: 'Natal' }, { data: '2027-01-01', descricao: 'Confraternização Universal' },
+    ],
+    sla: p.sla ?? {},
+  };
+}
+function salvarPrazos(p: Prazos) {
+  localStorage.setItem(CHAVE_PRAZOS, JSON.stringify(p));
+}
+function categoriasDemo(): Categoria[] {
+  const { sla } = prazos();
+  return CATEGORIAS.map((c) => ({ ...c, sla_horas: sla[c.id] ?? c.sla_horas }));
+}
 const ouvintes = new Set<() => void>();
 const espera = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,8 +53,16 @@ function prioridadeDe(u: Urgencia): Prioridade {
   return u === 'parado' ? 'alta' : u === 'atrapalha' ? 'media' : 'baixa';
 }
 
+function baseInicial() {
+  const agora = new Date().toISOString();
+  return {
+    artigos: ARTIGOS.map((a) => ({ ...a, publicado: true, resolveu: 0, atualizado_em: agora })),
+    respostas: RESPOSTAS_PRONTAS.map((r) => ({ ...r, atualizado_em: agora })),
+  };
+}
+
 function novoBanco(): Banco {
-  const b: Banco = { usuarios: structuredClone(USUARIOS), chamados: [], comentarios: [], eventos: [], seq: {}, ids: 1 };
+  const b: Banco = { usuarios: structuredClone(USUARIOS), chamados: [], comentarios: [], eventos: [], seq: {}, ids: 1, ...baseInicial() };
   const agora = Date.now();
   for (const ex of CHAMADOS_EXEMPLO) {
     const criado = new Date(agora - ex.horasAtras * 3600_000);
@@ -45,7 +81,12 @@ function novoBanco(): Banco {
 
 function carregar(): Banco {
   const s = localStorage.getItem(CHAVE);
-  if (s) return JSON.parse(s) as Banco;
+  if (s) {
+    const b = JSON.parse(s) as Banco;
+    b.artigos ??= baseInicial().artigos;
+    b.respostas ??= baseInicial().respostas;
+    return b;
+  }
   const b = novoBanco();
   salvar(b);
   return b;
@@ -62,11 +103,12 @@ function inserirChamado(b: Banco, solicitante: string, categoria_id: number, des
   const ano = criado.getFullYear();
   const num = (b.seq[ano] = (b.seq[ano] ?? 0) + 1);
   const prioridade = prioridadeDe(urgencia);
-  const sla = CATEGORIAS.find((c) => c.id === categoria_id)?.sla_horas ?? 24;
+  const sla = categoriasDemo().find((c) => c.id === categoria_id)?.sla_horas ?? 24;
   const horas = prioridade === 'alta' ? Math.max(1, Math.floor(sla / 4)) : prioridade === 'media' ? sla : sla * 2;
+  const p = prazos();
   const ch: ChamadoBruto = {
     id: b.ids++, protocolo: `${ano}-${String(num).padStart(4, '0')}`, solicitante_id: solicitante, categoria_id, descricao, urgencia, prioridade,
-    status: 'aberto', responsavel_id: null, prazo_em: new Date(criado.getTime() + horas * 3600_000).toISOString(), anexo_url,
+    status: 'aberto', responsavel_id: null, prazo_em: somarMinutosUteis(criado, horas * 60, p.expediente, p.feriados).toISOString(), anexo_url,
     criado_em: criado.toISOString(), atualizado_em: criado.toISOString(), primeira_resposta_em: null, aguardando_desde: null,
     resolvido_em: null, avaliacao: null, avaliacao_comentario: null,
   };
@@ -78,6 +120,12 @@ function inserirChamado(b: Banco, solicitante: string, categoria_id: number, des
 function atualizar(b: Banco, ch: ChamadoBruto, d: { status?: Status; responsavel_id?: string | null; prioridade?: Prioridade }, autor: string | null, quando = new Date().toISOString()) {
   if (d.status && d.status !== ch.status) {
     evento(b, ch.id, 'status', ch.status, d.status, autor, quando);
+    // saiu de "Aguardando": o prazo anda para frente o tempo útil que ficou pausado
+    if (ch.status === 'aguardando' && d.status !== 'resolvido' && ch.aguardando_desde && ch.prazo_em) {
+      const p = prazos();
+      const pausa = minutosUteisEntre(new Date(ch.aguardando_desde), new Date(quando), p.expediente, p.feriados);
+      ch.prazo_em = somarMinutosUteis(new Date(ch.prazo_em), pausa, p.expediente, p.feriados).toISOString();
+    }
     if (ch.status === 'resolvido') { ch.resolvido_em = null; ch.avaliacao = null; ch.avaliacao_comentario = null; }
     ch.aguardando_desde = d.status === 'aguardando' ? quando : null;
     if (d.status === 'resolvido') ch.resolvido_em = quando;
@@ -107,7 +155,7 @@ function expandir(b: Banco, c: ChamadoBruto): Chamado {
   const cat = CATEGORIAS.find((x) => x.id === c.categoria_id);
   return {
     ...c,
-    solicitante_nome: sol?.nome ?? '',
+    solicitante_nome: sol?.nome ?? (c.solicitante_id ? '' : PESSOA_EXCLUIDA),
     solicitante_setor: SETORES.find((s) => s.id === sol?.setor_id)?.nome ?? null,
     solicitante_ramal: sol?.ramal ?? null,
     solicitante_equipamento: sol?.equipamento ?? null,
@@ -134,6 +182,7 @@ export function idSessaoDemo() {
 
 export function resetarDemo() {
   localStorage.removeItem(CHAVE);
+  localStorage.removeItem(CHAVE_PRAZOS);
   localStorage.removeItem('central-chamados-chat-v1');
   localStorage.removeItem('central-chamados-chat-v2');
 }
@@ -188,7 +237,7 @@ export function criarApiDemo(): Api {
       notificar();
     },
 
-    async categorias() { return CATEGORIAS; },
+    async categorias() { return categoriasDemo(); },
     async setores() { return SETORES; },
     async equipeTI() { return carregar().usuarios.filter((u) => u.perfil !== 'colaborador' && u.ativo); },
     async usuarios() {
@@ -209,11 +258,25 @@ export function criarApiDemo(): Api {
       const alvo = b.usuarios.find((u) => u.email.toLowerCase() === email.toLowerCase());
       if (!alvo) throw new Error('Pessoa não encontrada.');
       if (alvo.id === eu().id) throw new Error('Você não pode excluir a sua própria conta.');
-      const abertos = new Set(b.chamados.filter((c) => c.solicitante_id === alvo.id).map((c) => c.id));
-      b.chamados = b.chamados.filter((c) => !abertos.has(c.id));
-      b.comentarios = b.comentarios.filter((c) => !abertos.has(c.chamado_id));
-      b.eventos = b.eventos.filter((e) => !abertos.has(e.chamado_id));
-      b.chamados.forEach((c) => { if (c.responsavel_id === alvo.id) c.responsavel_id = null; });
+      // Os chamados da pessoa ficam no histórico, anonimizados (como no banco de verdade)
+      const dela = new Set(b.chamados.filter((c) => c.solicitante_id === alvo.id).map((c) => c.id));
+      b.comentarios.forEach((c) => {
+        if (c.autor_id !== alvo.id) return;
+        c.autor_excluido = dela.has(c.chamado_id) ? 'solicitante' : 'equipe';
+        c.autor_id = null;
+      });
+      b.eventos.forEach((e) => { if (e.autor_id === alvo.id) e.autor_id = null; });
+      const agora = new Date().toISOString();
+      b.chamados.forEach((c) => {
+        if (c.solicitante_id === alvo.id) {
+          if (c.status !== 'resolvido') {
+            inserirComentario(b, c, null, 'A pessoa que abriu este chamado foi excluída do ELO. Chamado encerrado automaticamente.', false, null, agora);
+            atualizar(b, c, { status: 'resolvido' }, eu().id, agora);
+          }
+          c.solicitante_id = null;
+        }
+        if (c.responsavel_id === alvo.id) c.responsavel_id = null;
+      });
       b.usuarios = b.usuarios.filter((u) => u.id !== alvo.id);
       salvar(b);
     },
@@ -237,7 +300,11 @@ export function criarApiDemo(): Api {
       const nome = (uid: string | null) => b.usuarios.find((x) => x.id === uid)?.nome ?? null;
       const comentarios: Comentario[] = b.comentarios
         .filter((c) => c.chamado_id === id && (ehTI(u) || !c.interno))
-        .map((c) => ({ ...c, autor_nome: nome(c.autor_id) ?? 'ELO', autor_eh_ti: c.autor_id !== ch.solicitante_id }));
+        .map((c) => ({
+          ...c,
+          autor_nome: nome(c.autor_id) ?? (c.autor_excluido ? PESSOA_EXCLUIDA : 'ELO'),
+          autor_eh_ti: c.autor_excluido ? c.autor_excluido === 'equipe' : c.autor_id !== ch.solicitante_id,
+        }));
       const eventos: Evento[] = b.eventos.filter((e) => e.chamado_id === id).map((e) => ({ ...e, autor_nome: nome(e.autor_id) }));
       return { chamado: expandir(b, ch), comentarios, eventos };
     },
@@ -284,6 +351,106 @@ export function criarApiDemo(): Api {
       inserirComentario(b, ch, u.id, `Reaberto: ${motivo.trim() || 'o problema continua.'}`, false, null);
       salvar(b);
     },
-    async artigos() { return ARTIGOS; },
+    async artigos() { return carregar().artigos!.filter((a) => a.publicado !== false); },
+    async artigoResolveu(id) {
+      const b = carregar();
+      const a = b.artigos!.find((x) => x.id === id && x.publicado !== false);
+      if (a) { a.resolveu = (a.resolveu ?? 0) + 1; salvar(b); }
+    },
+
+    // ---- Base de conhecimento (só T.I.) ----
+    async todosArtigos() {
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode ver a base de conhecimento.');
+      return carregar().artigos!;
+    },
+    async salvarArtigo(dados) {
+      await espera(200);
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode editar artigos.');
+      const b = carregar();
+      const agora = new Date().toISOString();
+      let a = dados.id ? b.artigos!.find((x) => x.id === dados.id) : undefined;
+      if (dados.id && !a) throw new Error('Este artigo não existe mais. Atualize a página.');
+      if (a) Object.assign(a, dados, { atualizado_em: agora });
+      else {
+        a = { ...dados, id: Math.max(0, ...b.artigos!.map((x) => x.id)) + 1, resolveu: 0, atualizado_em: agora };
+        b.artigos!.push(a);
+      }
+      salvar(b);
+      return a;
+    },
+    async excluirArtigo(id) {
+      await espera(200);
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode excluir artigos.');
+      const b = carregar();
+      b.artigos = b.artigos!.filter((x) => x.id !== id);
+      salvar(b);
+    },
+    async respostasProntas() {
+      if (!ehTI(eu())) return [];
+      return carregar().respostas!;
+    },
+    async salvarRespostaPronta(dados) {
+      await espera(200);
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode editar respostas prontas.');
+      const b = carregar();
+      const agora = new Date().toISOString();
+      let r = dados.id ? b.respostas!.find((x) => x.id === dados.id) : undefined;
+      if (dados.id && !r) throw new Error('Esta resposta não existe mais. Atualize a página.');
+      if (r) Object.assign(r, dados, { atualizado_em: agora });
+      else {
+        r = { ...dados, id: Math.max(0, ...b.respostas!.map((x) => x.id)) + 1, usos: 0, atualizado_em: agora };
+        b.respostas!.push(r);
+      }
+      salvar(b);
+      return r;
+    },
+    async excluirRespostaPronta(id) {
+      await espera(200);
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode excluir respostas prontas.');
+      const b = carregar();
+      b.respostas = b.respostas!.filter((x) => x.id !== id);
+      salvar(b);
+    },
+    async respostaProntaUsada(id) {
+      const b = carregar();
+      const r = b.respostas!.find((x) => x.id === id);
+      if (r && ehTI(eu())) { r.usos += 1; salvar(b); }
+    },
+
+    async expediente() { return prazos().expediente; },
+    async salvarExpediente(dados) {
+      await espera(150);
+      if (eu().perfil !== 'admin') throw new Error('Só a T.I. pode alterar o horário comercial.');
+      salvarPrazos({ ...prazos(), expediente: dados });
+    },
+    async feriados() { return [...prazos().feriados].sort((a, b) => a.data.localeCompare(b.data)); },
+    async adicionarFeriado(f) {
+      await espera(150);
+      if (eu().perfil !== 'admin') throw new Error('Só a T.I. pode cadastrar feriados.');
+      const p = prazos();
+      if (p.feriados.some((x) => x.data === f.data)) throw new Error('Essa data já está na lista de feriados.');
+      salvarPrazos({ ...p, feriados: [...p.feriados, f] });
+    },
+    async removerFeriado(data) {
+      await espera(150);
+      if (eu().perfil !== 'admin') throw new Error('Só a T.I. pode remover feriados.');
+      const p = prazos();
+      salvarPrazos({ ...p, feriados: p.feriados.filter((x) => x.data !== data) });
+    },
+    async alterarSlaCategoria(categoriaId, horas) {
+      await espera(150);
+      if (eu().perfil !== 'admin') throw new Error('Só a T.I. pode alterar prazos.');
+      const p = prazos();
+      salvarPrazos({ ...p, sla: { ...p.sla, [categoriaId]: horas } });
+    },
+
+    // ---- Notificações (sino): no modo demonstração ficam só as do navegador ----
+    async notificacoes() {
+      return [];
+    },
+    async marcarNotificacoesLidas() {},
+    aoNotificar() {
+      return () => {};
+    },
   };
 }

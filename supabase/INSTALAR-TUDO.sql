@@ -1,6 +1,6 @@
 -- =====================================================================
 -- INSTALAÇÃO COMPLETA (banco novo): cole este arquivo inteiro no SQL Editor do Supabase e clique em Run.
--- Equivale a rodar, em ordem: 0001, seed.sql, 0002 a 0008.
+-- Equivale a rodar, em ordem: 0001, seed.sql, 0002 a 0014.
 -- Rode UMA vez só, num projeto novo.
 -- =====================================================================
 
@@ -1387,3 +1387,772 @@ begin
 end $$;
 revoke all on function excluir_usuario(text) from public;
 grant execute on function excluir_usuario(text) to authenticated;
+
+-- 0010 · Anexos enviados pela T.I. + bloqueio de pessoas inativas (v14)
+--  1. O colaborador passa a abrir os anexos que a T.I. mandou nos chamados dele
+--     (antes só abria arquivos da própria pasta; o arquivo da T.I. fica na pasta da T.I.).
+--     Notas internas continuam invisíveis para o colaborador, inclusive o anexo.
+--  2. Quem está com "Ativo" desmarcado em Pessoas não consegue abrir chamado.
+-- Pode rodar quantas vezes quiser.
+
+-- ---------- 1. Leitura de anexos dos chamados ----------
+-- Pode ver o arquivo: T.I. ativa, quem enviou (própria pasta), ou o solicitante
+-- do chamado onde o arquivo está (anexo do chamado ou de comentário não interno).
+create or replace function pode_ver_anexo(p_path text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_staff()
+      or split_part(p_path, '/', 1) = auth.uid()::text
+      or exists (select 1 from chamados c
+                  where c.anexo_path = p_path and c.solicitante_id = auth.uid())
+      or exists (select 1 from comentarios m join chamados c on c.id = m.chamado_id
+                  where m.anexo_path = p_path and not m.interno and c.solicitante_id = auth.uid());
+$$;
+revoke all on function pode_ver_anexo(text) from public;
+grant execute on function pode_ver_anexo(text) to authenticated;
+
+drop policy if exists "vê os próprios anexos ou todos se T.I." on storage.objects;
+drop policy if exists "vê anexos dos próprios chamados ou todos se T.I." on storage.objects;
+create policy "vê anexos dos próprios chamados ou todos se T.I." on storage.objects for select to authenticated
+  using (bucket_id = 'anexos' and pode_ver_anexo(name));
+
+-- ---------- 2. Pessoa inativa não abre chamado ----------
+-- Gatilho com mensagem clara (aparece na tela de Novo chamado)...
+create or replace function chamado_bloquear_inativo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- No SQL Editor não há usuário logado (auth.uid() nulo) → liberado
+  if auth.uid() is not null
+     and not exists (select 1 from profiles where id = auth.uid() and ativo) then
+    raise exception 'Seu cadastro está inativo e não pode abrir chamados. Fale com a T.I.';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists chamado_0_bloquear_inativo on chamados;
+-- o nome começa com "0" para rodar antes do gatilho que gera o protocolo
+create trigger chamado_0_bloquear_inativo
+  before insert on chamados
+  for each row execute function chamado_bloquear_inativo();
+
+-- ...e a regra de acesso também exige cadastro ativo (dupla proteção)
+drop policy if exists "abre chamado em nome próprio" on chamados;
+create policy "abre chamado em nome próprio" on chamados for insert to authenticated
+  with check (solicitante_id = auth.uid()
+              and exists (select 1 from profiles p where p.id = auth.uid() and p.ativo));
+
+notify pgrst, 'reload schema';
+
+-- 0011 · Excluir pessoa sem perder histórico (v15)
+-- O botão "Excluir" (Pessoas, só T.I.) deixa de apagar os chamados da pessoa.
+-- Agora os chamados ficam, anonimizados: aparecem como "Pessoa excluída",
+-- sem nome, setor, ramal nem equipamento. Descrição, conversa, anexos,
+-- datas e avaliação continuam lá (estatísticas da T.I. não mudam).
+-- Chamados que ainda estavam abertos são encerrados com uma nota automática.
+-- Pode rodar quantas vezes quiser.
+
+-- 1) O chamado pode ficar sem solicitante (= pessoa excluída)
+alter table chamados alter column solicitante_id drop not null;
+
+-- 2) Marca de autor excluído nos comentários
+--    null = autor normal (ou mensagem automática do ELO, quando autor_id também é null)
+--    'solicitante' = era a pessoa que abriu o chamado · 'equipe' = era alguém da T.I.
+alter table comentarios add column if not exists autor_excluido text
+  check (autor_excluido in ('solicitante', 'equipe'));
+
+-- 3) Anonimizar não muda a data de "atualizado em" do chamado
+create or replace function chamado_manter_data_ao_anonimizar() returns trigger
+language plpgsql as $$
+begin
+  if old.solicitante_id is not null and new.solicitante_id is null
+     and new.status = old.status then
+    new.atualizado_em := old.atualizado_em;
+  end if;
+  return new;
+end $$;
+
+-- o nome começa com "chamado_zz" para rodar depois de chamado_ao_atualizar
+drop trigger if exists chamado_zz_manter_data_ao_anonimizar on chamados;
+create trigger chamado_zz_manter_data_ao_anonimizar
+  before update of solicitante_id on chamados
+  for each row execute function chamado_manter_data_ao_anonimizar();
+
+-- 4) Nova exclusão
+create or replace function excluir_usuario(p_email text) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  v_id uuid;
+  v_chamados int;
+  v_encerrados int;
+begin
+  -- No SQL Editor não há usuário logado (auth.uid() nulo) → liberado; no site, só T.I.
+  if auth.uid() is not null and not is_admin() then
+    raise exception 'Só a T.I. pode excluir pessoas.';
+  end if;
+  select id into v_id from auth.users where lower(email) = lower(trim(p_email));
+  if v_id is null then return 'Não encontrei ' || p_email || ' em Authentication.'; end if;
+  if v_id = auth.uid() then raise exception 'Você não pode excluir a sua própria conta.'; end if;
+
+  -- Comentários dela: ficam, sem o nome
+  update comentarios co set autor_id = null, autor_excluido = 'solicitante'
+    from chamados ch
+   where co.chamado_id = ch.id and ch.solicitante_id = v_id and co.autor_id = v_id;
+  update comentarios set autor_id = null, autor_excluido = 'equipe' where autor_id = v_id;
+
+  -- Chamados dela ainda abertos: nota automática + encerrados
+  insert into comentarios (chamado_id, autor_id, texto, interno)
+  select id, null, 'A pessoa que abriu este chamado foi excluída do ELO. Chamado encerrado automaticamente.', false
+    from chamados where solicitante_id = v_id and status <> 'resolvido';
+  update chamados set status = 'resolvido' where solicitante_id = v_id and status <> 'resolvido';
+  get diagnostics v_encerrados = row_count;
+
+  -- Chamados dela: ficam, anonimizados
+  update chamados set solicitante_id = null where solicitante_id = v_id;
+  get diagnostics v_chamados = row_count;
+
+  -- Onde ela era responsável/autora: fica sem nome
+  update chamados        set responsavel_id = null where responsavel_id = v_id;
+  update chamado_eventos set autor_id = null       where autor_id = v_id;
+  update canais          set criado_por = null     where criado_por = v_id;
+  update moderacao_log   set moderador_id = null   where moderador_id = v_id;
+  delete from cadastro_previo where email = lower(trim(p_email));
+  delete from auth.users where id = v_id;   -- apaga também o perfil (cascade)
+
+  return 'Excluído: ' || p_email || ' · ' || v_chamados || ' chamado(s) mantido(s) como "Pessoa excluída"'
+         || case when v_encerrados > 0 then ', ' || v_encerrados || ' encerrado(s)' else '' end;
+end $$;
+revoke all on function excluir_usuario(text) from public;
+grant execute on function excluir_usuario(text) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- >>>>>>>>>> supabase/migrations/20261214000012_horario_comercial.sql
+-- =====================================================================
+-- 0012 · Prazo (SLA) contado só em horário comercial
+--  - expediente_config: dias da semana, horário, almoço e fuso (1 linha só)
+--  - feriados: dias sem expediente (nacionais já vêm cadastrados)
+--  - O prazo de cada chamado novo passa a somar horas ÚTEIS
+--  - Ao sair de "Aguardando solicitante", o prazo é empurrado pelo
+--    tempo útil que ficou pausado
+-- Configuração pela tela: perfil T.I. → Prazos.
+-- Pode rodar mais de uma vez sem problema.
+-- =====================================================================
+
+-- ---------- Tabelas ----------
+create table if not exists expediente_config (
+  id             smallint primary key default 1 check (id = 1),
+  ativo          boolean  not null default true,                -- false = prazo corrido 24h (como antes)
+  fuso           text     not null default 'America/Sao_Paulo',
+  dias           smallint[] not null default '{1,2,3,4,5}',     -- 1 = segunda … 7 = domingo
+  inicio         time     not null default '08:00',
+  fim            time     not null default '18:00',
+  almoco_inicio  time              default '12:00',             -- vazio = sem pausa de almoço
+  almoco_fim     time              default '13:00',
+  atualizado_em  timestamptz not null default now(),
+  constraint expediente_horario_ok check (fim > inicio),
+  constraint expediente_almoco_par check ((almoco_inicio is null) = (almoco_fim is null)),
+  constraint expediente_almoco_ok check (almoco_inicio is null
+    or (almoco_inicio > inicio and almoco_fim > almoco_inicio and almoco_fim < fim)),
+  constraint expediente_dias_ok check (dias <@ '{1,2,3,4,5,6,7}'::smallint[])
+);
+insert into expediente_config default values on conflict (id) do nothing;
+
+create table if not exists feriados (
+  data      date primary key,
+  descricao text not null default ''
+);
+
+-- Feriados nacionais (2026–2027). Carnaval entra como folga (ponto facultativo).
+-- Feriados estaduais e municipais: cadastre pela tela Prazos.
+insert into feriados (data, descricao) values
+  ('2026-12-25', 'Natal'),
+  ('2027-01-01', 'Confraternização Universal'),
+  ('2027-02-08', 'Carnaval'),
+  ('2027-02-09', 'Carnaval'),
+  ('2027-03-26', 'Sexta-feira Santa'),
+  ('2027-04-21', 'Tiradentes'),
+  ('2027-05-01', 'Dia do Trabalho'),
+  ('2027-05-27', 'Corpus Christi'),
+  ('2027-09-07', 'Independência do Brasil'),
+  ('2027-10-12', 'Nossa Senhora Aparecida'),
+  ('2027-11-02', 'Finados'),
+  ('2027-11-15', 'Proclamação da República'),
+  ('2027-11-20', 'Dia Nacional de Zumbi e da Consciência Negra'),
+  ('2027-12-25', 'Natal')
+on conflict (data) do nothing;
+
+-- ---------- Funções de cálculo ----------
+
+-- Faixas de trabalho de um dia (vazio se for folga ou feriado)
+create or replace function expediente_janelas(c expediente_config, d date)
+returns table (ini timestamptz, fim timestamptz)
+language plpgsql stable set search_path = public as $$
+begin
+  if not (extract(isodow from d)::smallint = any (c.dias)) then return; end if;
+  if exists (select 1 from feriados f where f.data = d) then return; end if;
+  if c.almoco_inicio is null then
+    return query select (d + c.inicio) at time zone c.fuso, (d + c.fim) at time zone c.fuso;
+  else
+    return query select (d + c.inicio) at time zone c.fuso, (d + c.almoco_inicio) at time zone c.fuso
+      union all  select (d + c.almoco_fim) at time zone c.fuso, (d + c.fim) at time zone c.fuso;
+  end if;
+end $$;
+
+-- Soma N minutos úteis a partir de um instante
+create or replace function somar_minutos_uteis(p_inicio timestamptz, p_minutos int)
+returns timestamptz language plpgsql stable set search_path = public as $$
+declare
+  c expediente_config;
+  v_resto double precision := greatest(p_minutos, 0) * 60.0;   -- em segundos
+  d date;
+  j record;
+  a timestamptz;
+  v_dur double precision;
+begin
+  select * into c from expediente_config where id = 1;
+  if not found or not c.ativo or cardinality(c.dias) = 0 or p_minutos <= 0 then
+    return p_inicio + make_interval(mins => greatest(p_minutos, 0));
+  end if;
+
+  d := (p_inicio at time zone c.fuso)::date;
+  for i in 1 .. 3660 loop            -- proteção: no máximo ~10 anos de calendário
+    for j in select * from expediente_janelas(c, d) order by 1 loop
+      a := greatest(p_inicio, j.ini);
+      if j.fim > a then
+        v_dur := extract(epoch from j.fim - a);
+        if v_dur >= v_resto then
+          return a + make_interval(secs => v_resto);
+        end if;
+        v_resto := v_resto - v_dur;
+      end if;
+    end loop;
+    d := d + 1;
+  end loop;
+  return p_inicio + make_interval(mins => p_minutos);   -- não deve chegar aqui
+end $$;
+
+-- Minutos úteis entre dois instantes
+create or replace function minutos_uteis_entre(p_de timestamptz, p_ate timestamptz)
+returns int language plpgsql stable set search_path = public as $$
+declare
+  c expediente_config;
+  d date;
+  j record;
+  v_seg double precision := 0;
+begin
+  if p_ate <= p_de then return 0; end if;
+  select * into c from expediente_config where id = 1;
+  if not found or not c.ativo or cardinality(c.dias) = 0 then
+    return round(extract(epoch from p_ate - p_de) / 60)::int;
+  end if;
+
+  d := (p_de at time zone c.fuso)::date;
+  while d <= (p_ate at time zone c.fuso)::date loop
+    for j in select * from expediente_janelas(c, d) loop
+      if least(j.fim, p_ate) > greatest(j.ini, p_de) then
+        v_seg := v_seg + extract(epoch from least(j.fim, p_ate) - greatest(j.ini, p_de));
+      end if;
+    end loop;
+    d := d + 1;
+  end loop;
+  return round(v_seg / 60)::int;
+end $$;
+
+-- ---------- Chamado novo: prazo em horas úteis ----------
+create or replace function chamado_antes_inserir() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ano int := extract(year from now() at time zone 'America/Sao_Paulo');
+  v_num int;
+  v_sla int;
+  v_horas int;
+begin
+  insert into protocolo_seq (ano, ultimo) values (v_ano, 1)
+  on conflict (ano) do update set ultimo = protocolo_seq.ultimo + 1
+  returning ultimo into v_num;
+
+  new.protocolo := v_ano || '-' || lpad(v_num::text, 4, '0');
+
+  -- Regra: "Estou parado" sobe automaticamente para prioridade alta
+  new.prioridade := case new.urgencia
+    when 'parado' then 'alta'
+    when 'atrapalha' then 'media'
+    else 'baixa' end;
+
+  select sla_horas into v_sla from categorias where id = new.categoria_id;
+  v_sla := coalesce(v_sla, 24);
+  v_horas := case new.prioridade
+    when 'alta' then greatest(1, v_sla / 4)
+    when 'media' then v_sla
+    else v_sla * 2 end;
+  -- Conta só horário comercial (configurável em Prazos)
+  new.prazo_em := somar_minutos_uteis(new.criado_em, v_horas * 60);
+
+  new.status := 'aberto';
+  new.atualizado_em := now();
+  -- Só a T.I. escolhe o responsável
+  if auth.uid() is not null and not is_staff() then
+    new.responsavel_id := null;
+  end if;
+  return new;
+end $$;
+
+-- ---------- Ao atualizar: + pausa do prazo enquanto aguarda o solicitante ----------
+create or replace function chamado_ao_atualizar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.atualizado_em := now();
+
+  if new.status is distinct from old.status then
+    -- Saiu de "Aguardando solicitante" (sem ser para resolvido): o prazo anda
+    -- para frente o mesmo tempo útil que ficou parado
+    if old.status = 'aguardando' and new.status <> 'resolvido'
+       and old.aguardando_desde is not null and new.prazo_em is not null then
+      new.prazo_em := somar_minutos_uteis(new.prazo_em, minutos_uteis_entre(old.aguardando_desde, now()));
+    end if;
+
+    if new.status = 'aguardando' then
+      new.aguardando_desde := now();
+      new.aviso_encerramento := false;
+    else
+      new.aguardando_desde := null;
+    end if;
+    if new.status = 'resolvido' then
+      new.resolvido_em := now();
+    elsif old.status = 'resolvido' then
+      new.resolvido_em := null;
+      new.avaliacao := null;
+      new.avaliacao_comentario := null;
+    end if;
+    if new.primeira_resposta_em is null and new.status <> 'aberto' then
+      new.primeira_resposta_em := now();
+    end if;
+    insert into chamado_eventos (chamado_id, tipo, de, para, autor_id)
+    values (new.id, 'status', old.status, new.status, auth.uid());
+  end if;
+
+  if new.responsavel_id is distinct from old.responsavel_id then
+    insert into chamado_eventos (chamado_id, tipo, de, para, autor_id)
+    values (new.id, 'responsavel', old.responsavel_id::text, new.responsavel_id::text, auth.uid());
+  end if;
+
+  if new.prioridade is distinct from old.prioridade then
+    insert into chamado_eventos (chamado_id, tipo, de, para, autor_id)
+    values (new.id, 'prioridade', old.prioridade, new.prioridade, auth.uid());
+  end if;
+
+  if new.avaliacao is distinct from old.avaliacao and new.avaliacao is not null then
+    insert into chamado_eventos (chamado_id, tipo, para, autor_id)
+    values (new.id, 'avaliado', new.avaliacao::text, auth.uid());
+  end if;
+
+  return new;
+end $$;
+
+-- ---------- Regras de acesso ----------
+alter table expediente_config enable row level security;
+alter table feriados enable row level security;
+
+drop policy if exists "todos leem expediente" on expediente_config;
+drop policy if exists "admin altera expediente" on expediente_config;
+drop policy if exists "todos leem feriados" on feriados;
+drop policy if exists "admin gerencia feriados" on feriados;
+
+create policy "todos leem expediente" on expediente_config for select to authenticated using (true);
+create policy "admin altera expediente" on expediente_config for update to authenticated using (is_admin()) with check (is_admin());
+create policy "todos leem feriados" on feriados for select to authenticated using (true);
+create policy "admin gerencia feriados" on feriados for all to authenticated using (is_admin()) with check (is_admin());
+
+grant select on expediente_config, feriados to authenticated;
+grant update on expediente_config to authenticated;
+grant insert, delete, update on feriados to authenticated;
+grant execute on function somar_minutos_uteis(timestamptz, int), minutos_uteis_entre(timestamptz, timestamptz) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- >>>>>>>>>> supabase/migrations/20261214000013_base_conhecimento.sql
+-- 0013 · Base de conhecimento pela tela (v17)
+--  1. Artigos de ajuda: contador "resolveu sem chamado" e quem editou por último
+--  2. Respostas prontas para a T.I. usar na conversa do chamado
+-- Pode rodar quantas vezes quiser.
+
+-- ---------- 1. Artigos ----------
+alter table artigos add column if not exists resolveu      integer not null default 0;   -- "Resolveu! Não preciso mais"
+alter table artigos add column if not exists atualizado_por uuid references profiles (id) on delete set null;
+
+-- Mantém atualizado_em / atualizado_por em dia a cada edição
+create or replace function artigos_carimbar() returns trigger
+language plpgsql as $$
+begin
+  new.atualizado_em := now();
+  new.atualizado_por := coalesce(auth.uid(), new.atualizado_por);
+  return new;
+end $$;
+drop trigger if exists artigos_carimbar on artigos;
+create trigger artigos_carimbar before insert or update of titulo, resumo, conteudo, categoria_id, palavras_chave, publicado
+  on artigos for each row execute function artigos_carimbar();
+
+-- O colaborador não pode editar artigos; esta função só soma 1 no contador
+create or replace function artigo_resolveu(p_artigo int) returns void
+language sql security definer set search_path = public as $$
+  update artigos set resolveu = resolveu + 1 where id = p_artigo and publicado;
+$$;
+revoke all on function artigo_resolveu(int) from public;
+grant execute on function artigo_resolveu(int) to authenticated;
+
+-- ---------- 2. Respostas prontas ----------
+create table if not exists respostas_prontas (
+  id            serial primary key,
+  titulo        text not null,                       -- nome curto para achar na lista
+  texto         text not null,                       -- aceita {nome} = primeiro nome do solicitante
+  categoria_id  smallint references categorias (id) on delete set null,  -- vazio = serve para todas
+  ativo         boolean not null default true,
+  usos          integer not null default 0,
+  atualizado_em timestamptz not null default now()
+);
+alter table respostas_prontas enable row level security;
+
+drop policy if exists "T.I. gerencia respostas prontas" on respostas_prontas;
+create policy "T.I. gerencia respostas prontas" on respostas_prontas for all to authenticated
+  using (is_staff()) with check (is_staff());
+
+create or replace function resposta_pronta_usada(p_resposta int) returns void
+language sql security definer set search_path = public as $$
+  update respostas_prontas set usos = usos + 1 where id = p_resposta and is_staff();
+$$;
+revoke all on function resposta_pronta_usada(int) from public;
+grant execute on function resposta_pronta_usada(int) to authenticated;
+
+-- Algumas respostas para começar (só se a tabela estiver vazia)
+insert into respostas_prontas (titulo, texto, categoria_id)
+select * from (values
+  ('Reiniciar e testar', 'Oi, {nome}! Pode reiniciar o computador (Iniciar > Ligar/Desligar > Reiniciar) e me dizer se resolveu? Desligar não é a mesma coisa.', null::smallint),
+  ('Pedir um print', 'Oi, {nome}! Pode mandar um print da tela com a mensagem de erro? É só apertar a tecla Print Screen e colar aqui com Ctrl+V.', null),
+  ('Já estou vendo', 'Oi, {nome}! Já peguei seu chamado e estou olhando. Te aviso aqui assim que tiver novidade.', null),
+  ('Resolvido, confirmar', 'Pronto, {nome}! Fiz o ajuste. Pode testar e me dizer se ficou tudo certo?', null),
+  ('Outras pessoas sem internet?', 'Oi, {nome}! Outras pessoas da sua sala também estão sem internet, ou só você?', (select id from categorias where nome = 'Internet / Wi-Fi')),
+  ('Papel preso', 'Oi, {nome}! Não puxe o papel com força, por favor. Já estou indo até a impressora.', (select id from categorias where nome = 'Impressora'))
+) as v(titulo, texto, categoria_id)
+where not exists (select 1 from respostas_prontas);
+
+notify pgrst, 'reload schema';
+
+-- >>>>>>>>>> supabase/migrations/20261214000014_notificacoes_excel_seguranca.sql
+-- 0014 · Notificações (sino e aviso na tela), anexos Excel e reforço de segurança (v18)
+-- Pode rodar quantas vezes quiser. Rode depois da v17.
+
+-- =====================================================================
+-- 1. Anexos em Excel (Ajuda T.I. e Comunicação)
+-- =====================================================================
+-- .xlsx, .xls e .csv. Planilhas com macro (.xlsm) continuam bloqueadas.
+update storage.buckets
+   set allowed_mime_types = array[
+     'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
+     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+     'application/vnd.ms-excel',
+     'text/csv']
+ where id in ('anexos', 'chat');
+
+-- =====================================================================
+-- 2. Pessoa ativa: função única usada nas regras
+-- =====================================================================
+create or replace function sou_ativo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and ativo);
+$$;
+
+-- Chat: quem está inativo deixa de ler e de escrever em qualquer conversa
+create or replace function sou_membro(p_canal bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from canal_membros m join profiles p on p.id = m.usuario_id
+                  where m.canal_id = p_canal and m.usuario_id = auth.uid() and p.ativo);
+$$;
+
+-- Lista de colegas: só quem está ativo enxerga
+drop policy if exists "vê colegas ativos (para o chat)" on profiles;
+create policy "vê colegas ativos (para o chat)" on profiles for select to authenticated
+  using (ativo and sou_ativo());
+drop policy if exists "vê o próprio perfil, a equipe de T.I. e (se T.I.) todos" on profiles;
+create policy "vê o próprio perfil, a equipe de T.I. e (se T.I.) todos" on profiles for select to authenticated
+  using (id = auth.uid() or (perfil in ('atendente', 'admin') and sou_ativo()) or is_staff());
+
+-- Comentar em chamado: só quem está ativo
+drop policy if exists "comenta nos próprios chamados" on comentarios;
+create policy "comenta nos próprios chamados" on comentarios for insert to authenticated
+  with check (
+    autor_id = auth.uid() and sou_ativo() and (
+      is_staff() or (not interno and exists (select 1 from chamados c where c.id = chamado_id and c.solicitante_id = auth.uid()))
+    ));
+
+-- Enviar arquivos: só quem está ativo
+drop policy if exists "envia anexos na própria pasta" on storage.objects;
+create policy "envia anexos na própria pasta" on storage.objects for insert to authenticated
+  with check (bucket_id = 'anexos' and (storage.foldername(name))[1] = auth.uid()::text and sou_ativo());
+
+drop policy if exists "chat: envia anexo em conversa que participa" on storage.objects;
+create policy "chat: envia anexo em conversa que participa" on storage.objects for insert to authenticated
+  with check (bucket_id = 'chat' and (storage.foldername(name))[2] = auth.uid()::text
+              and pode_postar(((storage.foldername(name))[1])::bigint));
+
+-- =====================================================================
+-- 3. Login bloqueado para quem está inativo
+-- =====================================================================
+-- Desmarcar "Ativo" em Pessoas bloqueia o login (Microsoft e senha) na hora.
+-- Marcar de novo libera. Quem já estava com a tela aberta perde o acesso em até 1 hora.
+create or replace function perfil_bloquear_login() returns trigger
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if tg_op = 'INSERT' or new.ativo is distinct from old.ativo then
+    update auth.users
+       set banned_until = case when new.ativo then null else '2999-12-31 00:00:00+00'::timestamptz end
+     where id = new.id;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists perfil_bloquear_login on profiles;
+create trigger perfil_bloquear_login
+  after insert or update of ativo on profiles
+  for each row execute function perfil_bloquear_login();
+
+-- quem já está inativo hoje fica bloqueado
+update auth.users u set banned_until = '2999-12-31 00:00:00+00'::timestamptz
+  from profiles p where p.id = u.id and not p.ativo and u.banned_until is null;
+
+-- =====================================================================
+-- 4. Campos que só o sistema preenche (ninguém "força" valores pela API)
+-- =====================================================================
+create or replace function chamado_bloquear_inativo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- No SQL Editor não há usuário logado (auth.uid() nulo) → liberado
+  if auth.uid() is not null then
+    if not sou_ativo() then
+      raise exception 'Seu cadastro está inativo e não pode abrir chamados. Fale com a T.I.';
+    end if;
+    new.criado_em            := now();
+    new.primeira_resposta_em := null;
+    new.aguardando_desde     := null;
+    new.aviso_encerramento   := false;
+    new.resolvido_em         := null;
+    new.avaliacao            := null;
+    new.avaliacao_comentario := null;
+    -- o anexo precisa estar na pasta de quem abre o chamado
+    if new.anexo_path is not null and split_part(new.anexo_path, '/', 1) <> auth.uid()::text then
+      raise exception 'Anexo inválido.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function comentario_antes_inserir() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null then
+    new.criado_em := now();
+    new.autor_excluido := null;
+    if new.anexo_path is not null and split_part(new.anexo_path, '/', 1) <> auth.uid()::text then
+      raise exception 'Anexo inválido.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists comentario_0_antes_inserir on comentarios;
+create trigger comentario_0_antes_inserir
+  before insert on comentarios
+  for each row execute function comentario_antes_inserir();
+
+-- Chat: o anexo precisa estar na pasta "conversa/autor" da própria mensagem
+create or replace function mensagem_antes_inserir() returns trigger
+language plpgsql as $$
+begin
+  new.texto := trim(regexp_replace(new.texto, '[\u0000-\u0008\u000B\u000C\u000E-\u001F‪-‮⁦-⁩]', '', 'g'));
+  new.criada_em := now();
+  new.removida := false;
+  new.editada := false;
+  if auth.uid() is not null and new.anexo_path is not null
+     and new.anexo_path not like new.canal_id::text || '/' || auth.uid()::text || '/%' then
+    raise exception 'Anexo inválido.';
+  end if;
+  return new;
+end $$;
+
+-- =====================================================================
+-- 5. Central de notificações (sino)
+-- =====================================================================
+create table if not exists notificacoes (
+  id          bigserial primary key,
+  usuario_id  uuid not null references profiles (id) on delete cascade,
+  tipo        text not null,              -- chamado_novo | chamado_status | chamado_resposta | chamado_atribuido | chamado_avaliado
+  titulo      text not null,
+  texto       text not null default '',
+  link        text,
+  chamado_id  bigint references chamados (id) on delete cascade,
+  lida        boolean not null default false,
+  criada_em   timestamptz not null default now()
+);
+create index if not exists notificacoes_usuario on notificacoes (usuario_id, id desc);
+alter table notificacoes enable row level security;
+
+drop policy if exists "vê as próprias notificações" on notificacoes;
+create policy "vê as próprias notificações" on notificacoes for select to authenticated
+  using (usuario_id = auth.uid());
+-- sem insert/update/delete direto: só pelas funções abaixo
+
+-- Tempo real (o sino atualiza sozinho)
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notificacoes') then
+    alter publication supabase_realtime add table notificacoes;
+  end if;
+end $$;
+
+create or replace function marcar_notificacoes_lidas(p_ids bigint[] default null) returns void
+language sql security definer set search_path = public as $$
+  update notificacoes set lida = true
+   where usuario_id = auth.uid() and not lida and (p_ids is null or id = any (p_ids));
+$$;
+
+-- Cria uma notificação (uso interno)
+create or replace function notificar_usuario(p_usuario uuid, p_tipo text, p_titulo text, p_texto text, p_chamado bigint)
+returns void language sql security definer set search_path = public as $$
+  insert into notificacoes (usuario_id, tipo, titulo, texto, link, chamado_id)
+  select p_usuario, p_tipo, left(p_titulo, 200), left(coalesce(p_texto, ''), 300), '/chamados/' || p_chamado, p_chamado
+   where p_usuario is not null
+     and exists (select 1 from profiles where id = p_usuario and ativo);
+$$;
+
+create or replace function rotulo_status(p text) returns text
+language sql immutable as $$
+  select case p when 'aberto' then 'Aberto' when 'em_atendimento' then 'Em atendimento'
+                when 'aguardando' then 'Aguardando você' when 'resolvido' then 'Resolvido' else p end;
+$$;
+
+-- Cada nova etapa do chamado gera aviso para quem participa
+create or replace function evento_notificar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  c chamados%rowtype;
+  v_cat text;
+  v_quem text;
+  v_ti uuid;
+begin
+  select * into c from chamados where id = new.chamado_id;
+  if not found then return new; end if;
+  select nome into v_cat from categorias where id = c.categoria_id;
+  select split_part(nome, ' ', 1) into v_quem from profiles where id = new.autor_id;
+
+  if new.tipo = 'criado' then
+    perform notificar_usuario(c.solicitante_id, 'chamado_novo', 'Recebemos seu chamado #' || c.protocolo,
+      'A equipe de T.I. vai olhar em breve.', c.id);
+    for v_ti in select id from profiles where ativo and perfil in ('atendente', 'admin') and id <> c.solicitante_id loop
+      perform notificar_usuario(v_ti, 'chamado_novo',
+        'Novo chamado #' || c.protocolo || case when c.prioridade = 'alta' then ' (urgente)' else '' end,
+        coalesce((select split_part(nome, ' ', 1) from profiles where id = c.solicitante_id), 'Alguém') || ' · ' || coalesce(v_cat, '') || ': ' || left(c.descricao, 120), c.id);
+    end loop;
+
+  elsif new.tipo = 'status' then
+    if new.autor_id is distinct from c.solicitante_id then
+      perform notificar_usuario(c.solicitante_id, 'chamado_status',
+        'Chamado #' || c.protocolo || ': ' || rotulo_status(new.para),
+        case new.para
+          when 'em_atendimento' then 'A equipe de T.I. já está cuidando do seu pedido.'
+          when 'aguardando' then 'Precisamos de uma informação sua para continuar.'
+          when 'resolvido' then 'Seu pedido foi resolvido. Conte como foi o atendimento.'
+          else 'Seu pedido voltou para a fila.' end, c.id);
+    end if;
+    if c.responsavel_id is not null and new.autor_id is distinct from c.responsavel_id then
+      perform notificar_usuario(c.responsavel_id, 'chamado_status',
+        'Chamado #' || c.protocolo || ': ' || replace(rotulo_status(new.para), 'você', 'solicitante'),
+        coalesce(v_quem, 'Sistema') || ' mudou o status.', c.id);
+    end if;
+
+  elsif new.tipo = 'responsavel' and new.para is not null then
+    if new.para::uuid is distinct from new.autor_id then
+      perform notificar_usuario(new.para::uuid, 'chamado_atribuido', 'Chamado #' || c.protocolo || ' atribuído a você',
+        coalesce(v_cat, '') || ': ' || left(c.descricao, 120), c.id);
+    end if;
+    perform notificar_usuario(c.solicitante_id, 'chamado_status', 'Chamado #' || c.protocolo || ': responsável definido',
+      coalesce((select nome from profiles where id = new.para::uuid), 'A T.I.') || ' vai cuidar do seu pedido.', c.id);
+
+  elsif new.tipo = 'avaliado' and c.responsavel_id is not null then
+    perform notificar_usuario(c.responsavel_id, 'chamado_avaliado', 'Chamado #' || c.protocolo || ' foi avaliado',
+      case new.para when '3' then 'Avaliação: ótimo' when '2' then 'Avaliação: bom' else 'Avaliação: ruim' end, c.id);
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists evento_notificar on chamado_eventos;
+create trigger evento_notificar
+  after insert on chamado_eventos
+  for each row execute function evento_notificar();
+
+-- Nova mensagem na conversa do chamado
+create or replace function comentario_notificar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  c chamados%rowtype;
+  v_quem text;
+  v_ti uuid;
+  v_trecho text := left(new.texto, 160);
+begin
+  select * into c from chamados where id = new.chamado_id;
+  if not found then return new; end if;
+  select split_part(nome, ' ', 1) into v_quem from profiles where id = new.autor_id;
+
+  if new.interno then
+    if c.responsavel_id is not null and new.autor_id is distinct from c.responsavel_id then
+      perform notificar_usuario(c.responsavel_id, 'chamado_resposta', 'Nota interna em #' || c.protocolo,
+        coalesce(v_quem, 'T.I.') || ': ' || v_trecho, c.id);
+    end if;
+  elsif new.autor_id is not null and new.autor_id = c.solicitante_id then
+    if c.responsavel_id is not null then
+      perform notificar_usuario(c.responsavel_id, 'chamado_resposta', 'Nova resposta em #' || c.protocolo,
+        coalesce(v_quem, 'Solicitante') || ': ' || v_trecho, c.id);
+    else
+      for v_ti in select id from profiles where ativo and perfil in ('atendente', 'admin') and id <> c.solicitante_id loop
+        perform notificar_usuario(v_ti, 'chamado_resposta', 'Nova resposta em #' || c.protocolo,
+          coalesce(v_quem, 'Solicitante') || ': ' || v_trecho, c.id);
+      end loop;
+    end if;
+  else
+    perform notificar_usuario(c.solicitante_id, 'chamado_resposta', 'Nova mensagem no chamado #' || c.protocolo,
+      coalesce(v_quem, 'ELO') || ': ' || v_trecho, c.id);
+    if c.responsavel_id is not null and new.autor_id is distinct from c.responsavel_id and new.autor_id is not null then
+      perform notificar_usuario(c.responsavel_id, 'chamado_resposta', 'Nova mensagem em #' || c.protocolo,
+        coalesce(v_quem, 'T.I.') || ': ' || v_trecho, c.id);
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists comentario_notificar on comentarios;
+create trigger comentario_notificar
+  after insert on comentarios
+  for each row execute function comentario_notificar();
+
+-- Limpeza: avisos com mais de 90 dias (rodar 1x por dia com pg_cron, junto com a retenção do chat)
+create or replace function limpar_notificacoes() returns void
+language sql security definer set search_path = public as $$
+  delete from notificacoes where criada_em < now() - interval '90 days';
+$$;
+
+-- =====================================================================
+-- 6. Quem pode chamar cada função pela API
+-- =====================================================================
+-- Ninguém sem login chama nada; quem tem login chama só o que o site usa
+-- (e as funções usadas nas regras de acesso).
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
+-- Rotinas de manutenção: só o próprio banco
+revoke execute on function encerrar_chamados_sem_resposta() from authenticated;
+revoke execute on function aplicar_retencao_chat() from authenticated;
+revoke execute on function sincronizar_canais_padrao(uuid) from authenticated;
+revoke execute on function aplicar_cadastro_previo(text) from authenticated;
+revoke execute on function notificar_usuario(uuid, text, text, text, bigint) from authenticated;
+revoke execute on function limpar_notificacoes() from authenticated;
+
+-- Tabelas novas: só quem tem login
+revoke all on notificacoes from anon;
+
+notify pgrst, 'reload schema';

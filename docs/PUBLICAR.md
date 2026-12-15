@@ -79,6 +79,10 @@ Sem GitHub? Rode `npm run build` e arraste a pasta `dist` em https://app.netlify
    select cron.schedule('encerrar-chamados', '0 9 * * 1-5', $$select encerrar_chamados_sem_resposta()$$);
    ```
    Roda de segunda a sexta às 6h (horário de Brasília).
+3. Limpeza dos avisos do sino com mais de 90 dias:
+   ```sql
+   select cron.schedule('limpar-notificacoes', '0 6 * * *', $$select limpar_notificacoes()$$);
+   ```
 
 ## 7. Checklist antes de liberar para todos
 

@@ -81,6 +81,8 @@ O link **"Restaurar dados de exemplo"** no topo volta tudo ao início.
 - **Novidades da v9 (saudação no login):** [docs/ATUALIZACAO-V9.md](docs/ATUALIZACAO-V9.md)
 - **Novidades da v12 (Gerenciar para T.I., Diretoria e gestores):** [docs/ATUALIZACAO-V12.md](docs/ATUALIZACAO-V12.md)
 - **Novidades da v13 (botão Excluir em Pessoas):** [docs/ATUALIZACAO-V13.md](docs/ATUALIZACAO-V13.md)
+- **Novidades da v14 (anexos da T.I. visíveis ao colaborador; inativos não abrem chamado):** [docs/ATUALIZACAO-V14.md](docs/ATUALIZACAO-V14.md)
+- **Novidades da v18 (sino de notificações, aviso na tela, anexos Excel e segurança):** [docs/ATUALIZACAO-V18.md](docs/ATUALIZACAO-V18.md)
 - **Manutenção do dia a dia:** [docs/MANUTENCAO.md](docs/MANUTENCAO.md)
 - **Melhorias sugeridas (fases 2 e 3):** [docs/MELHORIAS.md](docs/MELHORIAS.md)
 

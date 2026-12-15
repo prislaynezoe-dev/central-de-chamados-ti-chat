@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
 import { validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
+import { ACEITA_ANEXO } from '../../lib/anexos';
 import { useAviso } from '../../lib/aviso';
 import { useSessao } from '../../lib/sessao';
 import { Carregando, Girando, MensagemErro, textoErro } from '../ui';
@@ -311,10 +312,10 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
             </div>
           )}
           <div className="flex items-end gap-2">
-            <input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
-            <label htmlFor={`anexo-chat-${canalId}`} className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800" title="Anexar imagem ou PDF (até 10 MB)">
+            <input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept={ACEITA_ANEXO} onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
+            <label htmlFor={`anexo-chat-${canalId}`} className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800" title="Anexar imagem, PDF ou planilha Excel (até 10 MB)">
               <Paperclip className="h-5 w-5" aria-hidden />
-              <span className="sr-only">Anexar imagem ou PDF</span>
+              <span className="sr-only">Anexar imagem, PDF ou planilha</span>
             </label>
             <label htmlFor="campo-mensagem" className="sr-only">Escrever mensagem</label>
             <textarea
