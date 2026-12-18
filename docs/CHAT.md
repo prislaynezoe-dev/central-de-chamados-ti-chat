@@ -35,10 +35,10 @@ Para a limpeza rodar sozinha toda madrugada (o `pg_cron` já foi ativado no pass
 select cron.schedule('retencao-chat', '0 6 * * *', $$select aplicar_retencao_chat()$$);
 ```
 
-### 5. Moderadores
-Na tela **Pessoas** (só administradores veem), marque **Moderador do chat** para quem pode remover mensagens inadequadas (por exemplo, o RH). Administradores já são moderadores.
-- O moderador remove mensagens nos canais de que participa.
-- Toda remoção feita por moderador fica registrada (quem, quando, motivo e texto original) na tabela `moderacao_log`.
+### 5. Apagar mensagens (a partir da v19)
+- Cada pessoa só apaga **as próprias mensagens**, e só nos **primeiros 5 minutos**. Depois disso a mensagem fica permanente.
+- Ninguém apaga mensagem de outra pessoa (nem administrador nem moderador). A marcação "Moderador do chat" saiu da tela Pessoas.
+- O registro antigo de remoções feitas por moderadores continua guardado na tabela `moderacao_log`.
 - Conversas diretas continuam privadas: nem o administrador lê as conversas diretas dos outros.
 
 ## Gerenciar canais (administrador)

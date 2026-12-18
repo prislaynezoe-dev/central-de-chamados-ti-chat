@@ -1,6 +1,8 @@
 /** Notificação do sistema (Windows/macOS/Android) quando o ELO está minimizado
  *  ou em outra aba. Precisa da permissão do navegador, pedida pelo sino. */
 
+import { pushLigadoNesteNavegador } from './push';
+
 export const suportaAvisoTela = () => typeof window !== 'undefined' && 'Notification' in window;
 
 export function permissaoAvisoTela(): NotificationPermission | 'indisponivel' {
@@ -28,8 +30,11 @@ export function irPara(link: string) {
 
 export function mostrarAvisoTela(titulo: string, corpo: string, link: string | null, tag: string) {
   if (!suportaAvisoTela() || Notification.permission !== 'granted' || !foraDaTela()) return;
+  // com o push ligado, quem mostra o banner é o servidor (evita aviso repetido)
+  if (pushLigadoNesteNavegador()) return;
   try {
-    const n = new Notification(titulo, { body: corpo, icon: '/icone-512.png', badge: '/favicon.png', tag });
+    // renotify: avisa de novo a cada mensagem, mesmo da mesma conversa (antes só aparecia a primeira)
+    const n = new Notification(titulo, { body: corpo, icon: '/icone-512.png', badge: '/favicon.png', tag, renotify: true } as NotificationOptions);
     n.onclick = () => {
       window.focus();
       if (link) irPara(link);

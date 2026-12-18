@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { desligarPushNesteNavegador } from './push';
 import type { Api } from './api';
 import { PESSOA_EXCLUIDA } from './types';
 import { hhmm } from './expediente';
@@ -52,7 +53,7 @@ export function erroAmigavel(e: { message?: string } | null): never {
   if (/Email not confirmed/i.test(m)) throw new Error('Falta confirmar seu e-mail. Veja a mensagem que enviamos para sua caixa de entrada.');
   if (/Failed to fetch|NetworkError/i.test(m)) throw new Error('Parece que você está sem internet. Confira a conexão e tente de novo.');
   if (/payload too large|exceeded the maximum/i.test(m)) throw new Error('O arquivo é grande demais. Envie uma imagem ou PDF de até 10 MB.');
-  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar no Supabase o arquivo de atualização mais recente (supabase/ATUALIZAR-V17.sql ou ATUALIZAR-V4-ATE-V12.sql).');
+  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar no Supabase o arquivo de atualização mais recente (supabase/ATUALIZAR-V19.sql).');
   if (/mime type/i.test(m)) throw new Error('Esse tipo de arquivo não é aceito. Envie uma imagem (print/foto), PDF ou planilha Excel.');
   throw new Error(m || 'Algo deu errado. Tente de novo em instantes.');
 }
@@ -132,6 +133,7 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
       await sb.rpc('senha_trocada'); // tira o aviso de "senha provisória" (se a atualização 4 do banco já foi rodada)
     },
     async sair() {
+      await desligarPushNesteNavegador(); // este navegador para de receber os avisos desta conta
       await sb.auth.signOut();
     },
 

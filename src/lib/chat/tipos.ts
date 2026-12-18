@@ -29,7 +29,26 @@ export interface MensagemChat {
   anexo_tamanho: number | null;
   removida: boolean;
   criada_em: string;
+  /** id da mensagem respondida (citação) */
+  resposta_a?: number | null;
 }
+
+/** Nota com alarme de uma conversa individual. Só quem escreveu vê. */
+export interface NotaChat {
+  id: number;
+  canal_id: number;
+  texto: string;
+  /** prazo: quando o alarme toca (null = sem alarme) */
+  alarme_em: string | null;
+  concluida: boolean;
+  alarme_visto_em: string | null;
+  criada_em: string;
+}
+
+/** Tempo para apagar a própria mensagem. Depois disso ela fica permanente. */
+export const PRAZO_APAGAR_MS = 5 * 60_000;
+export const podeApagar = (m: MensagemChat, meuId: string | undefined, agora = Date.now()) =>
+  !m.removida && !!meuId && m.autor_id === meuId && agora - new Date(m.criada_em).getTime() < PRAZO_APAGAR_MS;
 
 export interface PessoaChat {
   id: string;
@@ -63,11 +82,19 @@ export interface ChatApi {
   conversas(): Promise<ConversaChat[]>;
   /** Mensagens em ordem cronológica. `antesDe` = id da mensagem mais antiga já carregada */
   mensagens(canalId: number, antesDe?: number, limite?: number): Promise<MensagemChat[]>;
-  enviar(canalId: number, texto: string, anexo?: File | null): Promise<MensagemChat>;
+  enviar(canalId: number, texto: string, anexo?: File | null, respostaA?: number | null): Promise<MensagemChat>;
+  /** Uma mensagem (para mostrar a citação de uma resposta antiga) */
+  mensagem(id: number): Promise<MensagemChat | null>;
   marcarLido(canalId: number): Promise<void>;
   silenciar(canalId: number, silenciar: boolean): Promise<void>;
   abrirDireta(usuarioId: string): Promise<number>;
-  remover(mensagemId: number, motivo?: string): Promise<void>;
+  /** Apaga a própria mensagem (só nos primeiros 5 minutos) */
+  remover(mensagemId: number): Promise<void>;
+  /** Notas com alarme. Sem canalId = todas as minhas notas pendentes com alarme */
+  notas(canalId?: number): Promise<NotaChat[]>;
+  salvarNota(nota: { id?: number; canal_id: number; texto: string; alarme_em: string | null }): Promise<NotaChat>;
+  atualizarNota(id: number, dados: Partial<Pick<NotaChat, 'concluida' | 'alarme_em' | 'alarme_visto_em'>>): Promise<void>;
+  apagarNota(id: number): Promise<void>;
   pessoas(): Promise<PessoaChat[]>;
   urlAnexo(path: string): Promise<string | null>;
   /** Grupos (só administradores) */

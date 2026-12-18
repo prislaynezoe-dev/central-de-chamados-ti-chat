@@ -119,3 +119,39 @@ export function quandoNaLista(iso: string | null) {
   if (d.toDateString() === new Date(Date.now() - 86400_000).toDateString()) return 'Ontem';
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
+
+/** Resumo de uma mensagem para citação (resposta) */
+export function resumoMensagem(m: MensagemChat | null | undefined) {
+  if (!m) return 'Mensagem não encontrada';
+  if (m.removida) return 'Mensagem apagada';
+  if (m.texto) return m.texto.length > 160 ? `${m.texto.slice(0, 159)}…` : m.texto;
+  return `📎 ${m.anexo_nome ?? 'Anexo'}`;
+}
+
+/** Citação da mensagem respondida, dentro do balão */
+export function Citacao({ id, original, minha, nomeAutor, aoClicar }: {
+  id: number;
+  original?: MensagemChat;
+  minha: boolean;
+  nomeAutor: (autorId: string | null) => string;
+  aoClicar: (id: number) => void;
+}) {
+  const [buscada, setBuscada] = useState<MensagemChat | null | undefined>(undefined);
+  useEffect(() => {
+    if (!original && buscada === undefined) chatApi.mensagem(id).then(setBuscada).catch(() => setBuscada(null));
+  }, [id, original, buscada]);
+  const m = original ?? buscada;
+  return (
+    <button
+      type="button"
+      onClick={() => aoClicar(id)}
+      className={`mb-1 block w-full rounded-lg border-l-4 px-2.5 py-1.5 text-left text-[14px] ${
+        minha ? 'border-white/70 bg-white/15 hover:bg-white/25' : 'border-brand-600 bg-slate-100 hover:bg-slate-200 dark:border-brand-300 dark:bg-slate-700 dark:hover:bg-slate-600'
+      }`}
+      title="Ir para a mensagem respondida"
+    >
+      <span className={`block text-[13px] font-semibold ${minha ? 'text-white' : 'text-brand-700 dark:text-brand-300'}`}>{m === undefined ? '…' : m ? nomeAutor(m.autor_id) : ''}</span>
+      <span className={`line-clamp-2 block whitespace-pre-wrap break-words ${minha ? 'text-white/90' : 'texto-suave'} ${m?.removida ? 'italic' : ''}`}>{m === undefined ? 'Carregando…' : resumoMensagem(m)}</span>
+    </button>
+  );
+}

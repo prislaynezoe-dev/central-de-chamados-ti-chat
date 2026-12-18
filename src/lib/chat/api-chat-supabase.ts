@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { erroAmigavel } from '../api-supabase';
-import type { ChatApi, MensagemChat } from './tipos';
+import type { ChatApi, MensagemChat, NotaChat } from './tipos';
 import { validarAnexo } from './tipos';
 import { tipoDoArquivo } from '../anexos';
 
-const CAMPOS = 'id, canal_id, autor_id, texto, anexo_path, anexo_nome, anexo_tipo, anexo_tamanho, removida, criada_em';
+const CAMPOS = 'id, canal_id, autor_id, texto, anexo_path, anexo_nome, anexo_tipo, anexo_tamanho, removida, criada_em, resposta_a';
+const CAMPOS_NOTA = 'id, canal_id, texto, alarme_em, concluida, alarme_visto_em, criada_em';
 
 export function criarChatSupabase(sb: SupabaseClient): ChatApi {
   async function uid() {
@@ -28,7 +29,7 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       if (error) erroAmigavel(error);
       return (data as MensagemChat[]).reverse();
     },
-    async enviar(canalId, texto, anexo) {
+    async enviar(canalId, texto, anexo, respostaA) {
       const autor_id = await uid();
       let anexoCampos = {};
       if (anexo) {
@@ -41,12 +42,16 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
         if (error) erroAmigavel(error);
         anexoCampos = { anexo_path: path, anexo_nome: anexo.name.slice(0, 200), anexo_tipo: tipo, anexo_tamanho: anexo.size };
       }
-      const { data, error } = await sb.from('mensagens').insert({ canal_id: canalId, autor_id, texto: texto.trim(), ...anexoCampos }).select(CAMPOS).single();
+      const { data, error } = await sb.from('mensagens').insert({ canal_id: canalId, autor_id, texto: texto.trim(), resposta_a: respostaA ?? null, ...anexoCampos }).select(CAMPOS).single();
       if (error) {
         if (/row-level security/i.test(error.message)) throw new Error('Você não pode enviar mensagens nesta conversa.');
         erroAmigavel(error);
       }
       return data as MensagemChat;
+    },
+    async mensagem(id) {
+      const { data } = await sb.from('mensagens').select(CAMPOS).eq('id', id).maybeSingle();
+      return (data as MensagemChat | null) ?? null;
     },
     async marcarLido(canalId) {
       await sb.rpc('marcar_lido', { p_canal: canalId });
@@ -60,8 +65,31 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       if (error) erroAmigavel(error);
       return data as number;
     },
-    async remover(mensagemId, motivo) {
-      const { error } = await sb.rpc('remover_mensagem', { p_mensagem: mensagemId, p_motivo: motivo ?? null });
+    async remover(mensagemId) {
+      const { error } = await sb.rpc('remover_mensagem', { p_mensagem: mensagemId });
+      if (error) erroAmigavel(error);
+    },
+    async notas(canalId) {
+      let q = sb.from('notas_chat').select(CAMPOS_NOTA);
+      q = canalId ? q.eq('canal_id', canalId) : q.eq('concluida', false).not('alarme_em', 'is', null).is('alarme_visto_em', null);
+      const { data, error } = await q.order('concluida').order('alarme_em', { ascending: true, nullsFirst: false }).order('id', { ascending: false });
+      if (error) erroAmigavel(error);
+      return (data ?? []) as NotaChat[];
+    },
+    async salvarNota(n) {
+      const dados = { texto: n.texto.trim(), alarme_em: n.alarme_em };
+      const r = n.id
+        ? await sb.from('notas_chat').update(dados).eq('id', n.id).select(CAMPOS_NOTA).single()
+        : await sb.from('notas_chat').insert({ ...dados, canal_id: n.canal_id }).select(CAMPOS_NOTA).single();
+      if (r.error) erroAmigavel(r.error);
+      return r.data as NotaChat;
+    },
+    async atualizarNota(id, dados) {
+      const { error } = await sb.from('notas_chat').update(dados).eq('id', id);
+      if (error) erroAmigavel(error);
+    },
+    async apagarNota(id) {
+      const { error } = await sb.from('notas_chat').delete().eq('id', id);
       if (error) erroAmigavel(error);
     },
     async pessoas() {

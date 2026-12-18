@@ -27,3 +27,38 @@ export function tocarPlim() {
     /* navegador sem áudio: tudo bem */
   }
 }
+
+/** Alarme alto e repetido (notas com prazo). Toca até parar() ou por 2 minutos.
+ *  Não depende da chave "Som a cada nova mensagem": alarme sempre toca. */
+export function tocarAlarme(): () => void {
+  let parado = false;
+  let vezes = 0;
+  const bip = () => {
+    if (parado) return;
+    try {
+      ctx ??= new AudioContext();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const t0 = ctx.currentTime;
+      // três bipes fortes, em dois tons, como um despertador
+      for (let i = 0; i < 3; i++) {
+        const t = t0 + i * 0.22;
+        const osc = ctx.createOscillator();
+        const ganho = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(i % 2 ? 1046 : 880, t);
+        ganho.gain.setValueAtTime(0.0001, t);
+        ganho.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+        ganho.gain.setValueAtTime(0.5, t + 0.15);
+        ganho.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(ganho).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      }
+    } catch {
+      /* navegador sem áudio */
+    }
+    if (++vezes < 80) setTimeout(bip, 1500);
+  };
+  bip();
+  return () => { parado = true; };
+}

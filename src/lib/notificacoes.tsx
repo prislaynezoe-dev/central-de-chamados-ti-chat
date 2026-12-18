@@ -3,6 +3,7 @@ import { api } from './api';
 import { useAviso } from './aviso';
 import { mostrarAvisoTela } from './aviso-tela';
 import { tocarPlim } from './chat/som';
+import { sincronizarPush } from './push';
 import { useSessao } from './sessao';
 import type { Notificacao } from './types';
 
@@ -27,6 +28,7 @@ export function ProvedorNotificacoes({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!usuario) { setLista([]); return; }
     carregar();
+    sincronizarPush(); // se a pessoa já liberou os avisos, este navegador fica ligado à conta dela
     const parar = api.aoNotificar(usuario.id, (n) => {
       setLista((l) => (l.some((x) => x.id === n.id) ? l : [n, ...l].slice(0, 50)));
       tocarPlim();

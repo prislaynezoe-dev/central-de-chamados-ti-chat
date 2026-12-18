@@ -83,7 +83,6 @@ export default function Pessoas() {
                 <th scope="col" className="px-3 py-2">Ramal</th>
                 <th scope="col" className="px-3 py-2">Equipamento</th>
                 <th scope="col" className="px-3 py-2">Perfil</th>
-                <th scope="col" className="px-3 py-2" title="Pode remover mensagens inadequadas no chat">Moderador do chat</th>
                 <th scope="col" className="px-3 py-2" title="Depois de definir uma senha provisória no Supabase, marque para a pessoa criar uma senha nova ao entrar">Pedir senha nova</th>
                 <th scope="col" className="px-3 py-2">Ativo</th>
                 <th scope="col" className="px-3 py-2"><span className="sr-only">Excluir</span></th>
@@ -113,11 +112,6 @@ export default function Pessoas() {
                     <select id={`perfil-${u.id}`} className="campo min-w-[13.5rem] py-2" value={perfilTela(u)} onChange={(e) => salvar(u, paraBanco(e.target.value as PerfilTela), 'Perfil alterado.')}>
                       {PERFIS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                     </select>
-                  </td>
-                  <td className="px-3 py-2">
-                    <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={!!u.pode_moderar || u.perfil === 'admin'} disabled={u.perfil === 'admin'}
-                      aria-label={`${u.nome} é moderador do chat`} title={u.perfil === 'admin' ? 'A T.I. já modera o chat' : undefined}
-                      onChange={(e) => salvar(u, { pode_moderar: e.target.checked }, e.target.checked ? 'Agora pode moderar o chat.' : 'Não modera mais o chat.')} />
                   </td>
                   <td className="px-3 py-2">
                     <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={!!u.trocar_senha} aria-label={`${u.nome} precisa criar senha nova`}

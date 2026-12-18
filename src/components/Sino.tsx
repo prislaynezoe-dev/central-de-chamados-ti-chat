@@ -1,7 +1,9 @@
 import { Bell, BellOff, BellRing, CheckCheck, LifeBuoy, MessagesSquare, Monitor, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAviso } from '../lib/aviso';
-import { irPara, pedirAvisoTela, permissaoAvisoTela } from '../lib/aviso-tela';
+import { irPara } from '../lib/aviso-tela';
+import { ativarPush, estadoPush, type EstadoPush } from '../lib/push';
+import { pedirAvisoTela, permissaoAvisoTela } from '../lib/aviso-tela';
 import { useChatOpcional } from '../lib/chat/contexto';
 import { definirSom, somLigado } from '../lib/chat/som';
 import { relativo } from '../lib/formato';
@@ -15,6 +17,8 @@ export function Sino({ variante }: { variante: 'lateral' | 'celular' }) {
   const [aberto, setAberto] = useState(false);
   const [som, setSom] = useState(somLigado());
   const [permissao, setPermissao] = useState(permissaoAvisoTela());
+  const [push, setPush] = useState<EstadoPush | null>(null);
+  const [ativando, setAtivando] = useState(false);
   const painel = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
 
@@ -25,6 +29,7 @@ export function Sino({ variante }: { variante: 'lateral' | 'celular' }) {
   useEffect(() => {
     if (!aberto) return;
     setPermissao(permissaoAvisoTela());
+    estadoPush().then(setPush).catch(() => setPush('indisponivel'));
     const fora = (e: MouseEvent) => {
       if (!painel.current?.contains(e.target as Node) && !botao.current?.contains(e.target as Node)) setAberto(false);
     };
@@ -41,10 +46,19 @@ export function Sino({ variante }: { variante: 'lateral' | 'celular' }) {
   }
 
   async function ativarAvisoTela() {
-    const r = await pedirAvisoTela();
-    setPermissao(r);
-    if (r === 'granted') aviso('Pronto! Você vai ver avisos mesmo com o ELO minimizado.');
-    else if (r === 'denied') aviso('O navegador bloqueou os avisos. Libere no cadeado ao lado do endereço do site.', 'erro');
+    setAtivando(true);
+    try {
+      // 1º tenta o push do servidor (avisa mesmo com o ELO fechado); sem ele, avisa só com o ELO aberto
+      const p = await ativarPush().catch(() => 'indisponivel' as EstadoPush);
+      setPush(p);
+      if (p === 'ligado') { setPermissao('granted'); return aviso('Pronto! Os avisos vão aparecer mesmo com o ELO fechado.'); }
+      const r = p === 'bloqueado' ? 'denied' : await pedirAvisoTela();
+      setPermissao(r);
+      if (r === 'granted') aviso('Pronto! Você vai ver avisos com o ELO minimizado.');
+      else if (r === 'denied') aviso('O navegador bloqueou os avisos. Libere no cadeado ao lado do endereço do site.', 'erro');
+    } finally {
+      setAtivando(false);
+    }
   }
 
   const rotulo = total ? `Notificações: ${total} não lidas` : 'Notificações';
@@ -140,11 +154,12 @@ export function Sino({ variante }: { variante: 'lateral' | 'celular' }) {
           </div>
 
           <div className="space-y-1 border-t border-slate-200 px-4 py-3 text-[14px] dark:border-slate-700">
-            <Preferencia Icone={Monitor} texto="Avisos na tela com o ELO minimizado">
-              {permissao === 'granted' ? <span className="font-semibold text-green-700 dark:text-green-400">Ligado</span>
-                : permissao === 'denied' ? <span className="texto-suave" title="Libere no cadeado ao lado do endereço do site">Bloqueado no navegador</span>
+            <Preferencia Icone={Monitor} texto={push === 'ligado' ? 'Avisos na tela, mesmo com o ELO fechado' : 'Avisos na tela com o ELO minimizado'}>
+              {push === 'ligado' ? <span className="font-semibold text-green-700 dark:text-green-400">Ligado</span>
+                : permissao === 'denied' || push === 'bloqueado' ? <span className="texto-suave" title="Libere no cadeado ao lado do endereço do site">Bloqueado no navegador</span>
+                : permissao === 'granted' && push !== 'desligado' ? <span className="font-semibold text-green-700 dark:text-green-400" title="Só com o ELO aberto em alguma aba">Ligado</span>
                 : permissao === 'indisponivel' ? <span className="texto-suave">Indisponível aqui</span>
-                : <button className="btn-primario min-h-0 px-3 py-1 text-[13px]" onClick={ativarAvisoTela}>Ativar</button>}
+                : <button className="btn-primario min-h-0 px-3 py-1 text-[13px]" onClick={ativarAvisoTela} disabled={ativando}>Ativar</button>}
             </Preferencia>
             <Preferencia Icone={som ? Bell : BellOff} texto="Som a cada nova mensagem">
               <Chave ligado={som} onClick={() => { definirSom(!som); setSom(!som); }} rotulo="Som a cada nova mensagem" />

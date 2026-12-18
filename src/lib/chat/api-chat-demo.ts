@@ -1,6 +1,7 @@
 import { idSessaoDemo } from '../api-demo';
 import { SETORES, USUARIOS } from '../demo-dados';
-import type { ChatApi, ConversaChat, MensagemChat, TipoCanal } from './tipos';
+import type { ChatApi, ConversaChat, MensagemChat, NotaChat, TipoCanal } from './tipos';
+import { PRAZO_APAGAR_MS } from './tipos';
 import { validarAnexo } from './tipos';
 import { tipoDoArquivo } from '../anexos';
 
@@ -9,7 +10,7 @@ import { tipoDoArquivo } from '../anexos';
 
 interface Canal { arquivado?: boolean; id: number; nome: string; descricao: string; tipo: TipoCanal; setor_id: number | null; somente_leitura: boolean; chave_direto: string | null; ordem: number; criado_por: string | null; ultima_mensagem_em: string }
 interface Membro { canal_id: number; usuario_id: string; ultima_leitura: string; silenciado: boolean; papel?: 'membro' | 'admin' }
-interface Banco { canais: Canal[]; membros: Membro[]; mensagens: MensagemChat[]; anexos: Record<string, string>; ids: number }
+interface Banco { canais: Canal[]; membros: Membro[]; mensagens: MensagemChat[]; anexos: Record<string, string>; ids: number; notas?: (NotaChat & { autor_id: string })[] }
 
 const CHAVE = 'central-chamados-chat-v2';
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('central-chamados-chat') : null;
@@ -181,7 +182,7 @@ export function criarChatDemo(): ChatApi {
       const todas = b.mensagens.filter((m) => m.canal_id === canalId && (!antesDe || m.id < antesDe));
       return todas.slice(-limite);
     },
-    async enviar(canalId, texto, anexo) {
+    async enviar(canalId, texto, anexo, respostaA) {
       const uid = eu();
       let anexoCampos: Partial<MensagemChat> = {};
       let dados: string | null = null;
@@ -201,6 +202,7 @@ export function criarChatDemo(): ChatApi {
       const m: MensagemChat = {
         id: b.ids++, canal_id: canalId, autor_id: uid, texto: texto.trim().slice(0, 4000), anexo_path: null, anexo_nome: null,
         anexo_tipo: null, anexo_tamanho: null, removida: false, criada_em: new Date().toISOString(), ...anexoCampos,
+        resposta_a: respostaA && b.mensagens.some((x) => x.id === respostaA && x.canal_id === canalId) ? respostaA : null,
       };
       b.mensagens.push(m);
       c.ultima_mensagem_em = m.criada_em;
@@ -208,6 +210,11 @@ export function criarChatDemo(): ChatApi {
       salvar(b);
       emitir(m, 'INSERT');
       return m;
+    },
+    async mensagem(id) {
+      const b = carregar();
+      const m = b.mensagens.find((x) => x.id === id);
+      return m && membro(b, m.canal_id, eu()) ? m : null;
     },
     async marcarLido(canalId) {
       const b = carregar();
@@ -241,14 +248,48 @@ export function criarChatDemo(): ChatApi {
       const b = carregar();
       const m = b.mensagens.find((x) => x.id === mensagemId);
       if (!m) throw new Error('Mensagem não encontrada.');
-      const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; perfil: string; pode_moderar?: boolean }[] };
-      const perfilEu = banco.usuarios?.find((u) => u.id === uid);
-      const moderador = perfilEu?.perfil === 'admin' || !!perfilEu?.pode_moderar;
-      if (m.autor_id !== uid && !moderador) throw new Error('Você só pode remover as suas próprias mensagens.');
+      if (m.autor_id !== uid) throw new Error('Você só pode apagar as suas próprias mensagens.');
+      if (Date.now() - new Date(m.criada_em).getTime() > PRAZO_APAGAR_MS) throw new Error('Passaram mais de 5 minutos: esta mensagem ficou permanente e não pode mais ser apagada.');
       if (m.anexo_path) delete b.anexos[m.anexo_path];
       Object.assign(m, { removida: true, texto: '', anexo_path: null, anexo_nome: null });
       salvar(b);
       emitir(m, 'UPDATE');
+    },
+    async notas(canalId) {
+      const uid = eu();
+      const todas = (carregar().notas ?? []).filter((n) => n.autor_id === uid);
+      const lista = canalId ? todas.filter((n) => n.canal_id === canalId) : todas.filter((n) => !n.concluida && n.alarme_em && !n.alarme_visto_em);
+      return lista.sort((a, b) => Number(a.concluida) - Number(b.concluida) || (a.alarme_em ?? '9').localeCompare(b.alarme_em ?? '9') || b.id - a.id);
+    },
+    async salvarNota(n) {
+      const uid = eu();
+      const b = carregar();
+      b.notas ??= [];
+      if (!n.texto.trim()) throw new Error('Escreva o que ficou combinado.');
+      let nota = n.id ? b.notas.find((x) => x.id === n.id && x.autor_id === uid) : undefined;
+      if (nota) {
+        if (nota.alarme_em !== n.alarme_em) nota.alarme_visto_em = null;
+        Object.assign(nota, { texto: n.texto.trim(), alarme_em: n.alarme_em });
+      } else {
+        if (!membro(b, n.canal_id, uid)) throw new Error('Você não participa desta conversa.');
+        nota = { id: b.ids++, canal_id: n.canal_id, autor_id: uid, texto: n.texto.trim(), alarme_em: n.alarme_em, concluida: false, alarme_visto_em: null, criada_em: new Date().toISOString() };
+        b.notas.push(nota);
+      }
+      salvar(b);
+      return nota;
+    },
+    async atualizarNota(id, dados) {
+      const b = carregar();
+      const nota = b.notas?.find((x) => x.id === id && x.autor_id === eu());
+      if (!nota) throw new Error('Nota não encontrada.');
+      if (dados.alarme_em !== undefined && dados.alarme_em !== nota.alarme_em) nota.alarme_visto_em = null;
+      Object.assign(nota, dados);
+      salvar(b);
+    },
+    async apagarNota(id) {
+      const b = carregar();
+      b.notas = (b.notas ?? []).filter((x) => !(x.id === id && x.autor_id === eu()));
+      salvar(b);
     },
     async pessoas() {
       return USUARIOS.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, ramal: u.ramal, setor_nome: SETORES.find((s) => s.id === u.setor_id)?.nome ?? null }))

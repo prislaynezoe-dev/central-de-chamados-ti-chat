@@ -1,14 +1,16 @@
-import { ArrowDown, ArrowLeft, Bell, BellOff, Info, Paperclip, SendHorizontal, Settings, Trash2, X } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowDown, ArrowLeft, Bell, BellOff, CornerUpLeft, Info, Paperclip, SendHorizontal, Settings, StickyNote, Trash2, X } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
-import { validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
+import { podeApagar, validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
 import { ACEITA_ANEXO } from '../../lib/anexos';
 import { useAviso } from '../../lib/aviso';
 import { useSessao } from '../../lib/sessao';
 import { Carregando, Girando, MensagemErro, textoErro } from '../ui';
 import { GerenciarGrupos } from './Grupos';
-import { Anexo, Avatar, horaCurta, IconeCanal, rotuloDia, TextoComLinks } from './pecas';
+import { Anexo, Avatar, Citacao, horaCurta, IconeCanal, resumoMensagem, rotuloDia, TextoComLinks } from './pecas';
+import { PainelNotas, useNotasPendentes } from './Notas';
 
 const POR_PAGINA = 40;
 
@@ -30,7 +32,23 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
   const ajusteAltura = useRef<number | null>(null);
   const irProFim = useRef(true);
   const aviso = useAviso();
-  const moderador = usuario?.perfil === 'admin' || !!usuario?.pode_moderar;
+  const [respondendo, setRespondendo] = useState<MensagemChat | null>(null);
+  const [destaque, setDestaque] = useState<number | null>(null);
+  const [agora, setAgora] = useState(Date.now());
+  const [busca, setBusca] = useSearchParams();
+  const [notasAbertas, setNotasAbertas] = useState(false);
+  const notasPendentes = useNotasPendentes(canalId);
+
+  // a lixeira some sozinha quando passam os 5 minutos
+  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 15_000); return () => clearInterval(t); }, []);
+
+  // vindo do alarme (?nota=…): abre as notas
+  useEffect(() => {
+    if (busca.get('nota')) { setNotasAbertas(true); busca.delete('nota'); setBusca(busca, { replace: true }); }
+  }, [busca, setBusca]);
+
+  const porId = useMemo(() => new Map((msgs ?? []).map((m) => [m.id, m])), [msgs]);
+  const nomeAutor = useCallback((id: string | null) => (id === usuario?.id ? 'Você' : pessoas.get(id ?? '')?.nome ?? 'Ex-colaborador'), [pessoas, usuario]);
 
   useEffect(() => { abrirCanal(canalId); return () => abrirCanal(null); }, [canalId, abrirCanal]);
 
@@ -46,7 +64,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     }
   }, [canalId]);
 
-  useEffect(() => { carregar(); setTexto(''); setAnexo(null); }, [carregar]);
+  useEffect(() => { carregar(); setTexto(''); setAnexo(null); setRespondendo(null); setNotasAbertas(false); }, [carregar]);
   useEffect(() => { if (msgs && window.matchMedia('(min-width: 768px)').matches) campo.current?.focus(); }, [canalId, msgs === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tempo real: mensagens chegando nesta conversa
@@ -106,12 +124,13 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     if ((!texto.trim() && !anexo) || enviando) return;
     setEnviando(true);
     try {
-      const m = await chatApi.enviar(canalId, texto, anexo);
+      const m = await chatApi.enviar(canalId, texto, anexo, respondendo?.id);
       irProFim.current = true;
       setMsgs((ms) => (ms && !ms.some((x) => x.id === m.id) ? [...ms, m] : ms));
       atualizarConversa(canalId, { ultima_texto: m.texto, ultima_autor_id: m.autor_id, ultima_anexo: !!m.anexo_path, ultima_em: m.criada_em, nao_lidas: 0 });
       setTexto('');
       setAnexo(null);
+      setRespondendo(null);
       campo.current?.focus();
     } catch (e) {
       aviso(textoErro(e), 'erro');
@@ -122,17 +141,30 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar(); }
+    if (e.key === 'Escape' && respondendo) { e.preventDefault(); setRespondendo(null); }
+  }
+
+  function responder(m: MensagemChat) {
+    setRespondendo(m);
+    campo.current?.focus();
+  }
+
+  /** Clique na citação: rola até a mensagem original e pisca */
+  function irParaMensagem(id: number) {
+    const el = document.getElementById(`msg-${id}`);
+    if (!el) return aviso('Essa mensagem é mais antiga. Role a conversa para cima para ver.');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setDestaque(id);
+    setTimeout(() => setDestaque((d) => (d === id ? null : d)), 1800);
   }
 
   async function remover(m: MensagemChat) {
-    const deOutro = m.autor_id !== usuario?.id;
-    const motivo = deOutro ? window.prompt('Remover a mensagem de outra pessoa. Qual o motivo? (fica registrado)') : null;
-    if (deOutro && motivo === null) return;
-    if (!deOutro && !window.confirm('Remover esta mensagem para todos?')) return;
+    if (!podeApagar(m, usuario?.id)) return aviso('Passaram mais de 5 minutos: esta mensagem ficou permanente.', 'erro');
+    if (!window.confirm('Apagar esta mensagem para todos?')) return;
     try {
-      await chatApi.remover(m.id, motivo ?? undefined);
+      await chatApi.remover(m.id);
       setMsgs((ms) => ms?.map((x) => (x.id === m.id ? { ...x, removida: true, texto: '', anexo_path: null } : x)) ?? ms);
-      aviso('Mensagem removida.');
+      aviso('Mensagem apagada.');
     } catch (e) {
       aviso(textoErro(e), 'erro');
     }
@@ -187,6 +219,21 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
             <Settings className="h-5 w-5" aria-hidden />
           </button>
         )}
+        {conversa.tipo === 'direto' && (
+          <button
+            className={`relative flex h-10 items-center gap-1.5 rounded-xl px-2.5 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 ${notasAbertas ? 'bg-slate-100 text-brand-700 dark:bg-slate-800 dark:text-brand-300' : 'texto-suave'}`}
+            onClick={() => setNotasAbertas((a) => !a)}
+            aria-expanded={notasAbertas}
+            aria-label={`Notas desta conversa${notasPendentes ? `: ${notasPendentes} pendentes` : ''}`}
+            title="Notas com alarme (só você vê)"
+          >
+            <StickyNote className="h-5 w-5" aria-hidden />
+            <span className="hidden text-[14px] sm:inline">Notas</span>
+            {notasPendentes > 0 && (
+              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white" aria-hidden>{notasPendentes}</span>
+            )}
+          </button>
+        )}
         <button
           className="flex h-10 w-10 items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800"
           onClick={alternarSilencio}
@@ -197,6 +244,9 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
         </button>
       </header>
 
+      {notasAbertas && conversa.tipo === 'direto' && (
+        <PainelNotas canalId={canalId} comQuem={outro?.nome ?? 'esta pessoa'} aoFechar={() => setNotasAbertas(false)} />
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={rolagem}
@@ -242,7 +292,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                           <span className="h-px flex-1 bg-brand-600/40" /> Novas mensagens <span className="h-px flex-1 bg-brand-600/40" />
                         </li>
                       )}
-                      <li className={`group flex animate-surgir gap-2 ${minha ? 'justify-end' : ''} ${agrupada ? 'mt-0.5' : 'mt-3'}`}>
+                      <li id={`msg-${m.id}`} className={`group flex animate-surgir gap-2 rounded-xl transition-colors ${destaque === m.id ? 'bg-amber-100/70 dark:bg-amber-500/20' : ''} ${minha ? 'justify-end' : ''} ${agrupada ? 'mt-0.5' : 'mt-3'}`}>
                         {!minha && (
                           <span className="w-8 shrink-0">{!agrupada && <Avatar id={m.autor_id ?? '?'} nome={autor?.nome ?? '?'} tamanho="sm" />}</span>
                         )}
@@ -263,6 +313,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                               <p className="text-[15px]">Mensagem removida</p>
                             ) : (
                               <>
+                                {m.resposta_a && <Citacao id={m.resposta_a} original={porId.get(m.resposta_a)} minha={minha} nomeAutor={nomeAutor} aoClicar={irParaMensagem} />}
                                 <Anexo m={m} minha={minha} />
                                 {m.texto && <p className="whitespace-pre-wrap break-words text-[16px] leading-snug"><TextoComLinks texto={m.texto} /></p>}
                               </>
@@ -271,15 +322,29 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                               <time dateTime={m.criada_em}>{horaCurta(m.criada_em)}</time>
                             </p>
                           </div>
-                          {!m.removida && (minha || moderador) && (
-                            <button
-                              onClick={() => remover(m)}
-                              className="mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg texto-suave opacity-0 transition hover:bg-slate-200 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-slate-700"
-                              aria-label="Remover mensagem"
-                              title="Remover mensagem"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden />
-                            </button>
+                          {!m.removida && (
+                            <span className={`mb-1 flex shrink-0 items-center opacity-60 transition focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 ${minha ? 'flex-row-reverse' : ''}`}>
+                              {conversa.pode_postar && (
+                                <button
+                                  onClick={() => responder(m)}
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg texto-suave hover:bg-slate-200 dark:hover:bg-slate-700"
+                                  aria-label="Responder esta mensagem"
+                                  title="Responder"
+                                >
+                                  <CornerUpLeft className="h-4 w-4" aria-hidden />
+                                </button>
+                              )}
+                              {podeApagar(m, usuario?.id, agora) && (
+                                <button
+                                  onClick={() => remover(m)}
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg texto-suave hover:bg-slate-200 dark:hover:bg-slate-700"
+                                  aria-label="Apagar mensagem (só nos primeiros 5 minutos)"
+                                  title="Apagar (só nos primeiros 5 minutos)"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden />
+                                </button>
+                              )}
+                            </span>
                           )}
                         </div>
                       </li>
@@ -302,6 +367,18 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
       {conversa.pode_postar ? (
         <form onSubmit={enviar} className="border-t border-slate-200 bg-white px-3 pb-2 pt-3 dark:border-slate-700 dark:bg-slate-900 md:px-5">
+          {respondendo && (
+            <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-brand-600 bg-slate-100 px-3 py-2 text-[14px] dark:border-brand-300 dark:bg-slate-800">
+              <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-brand-700 dark:text-brand-300" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-brand-700 dark:text-brand-300">Respondendo a {nomeAutor(respondendo.autor_id)}</span>
+                <span className="line-clamp-2 block texto-suave">{resumoMensagem(respondendo)}</span>
+              </span>
+              <button type="button" className="rounded-lg p-1 hover:bg-slate-200 dark:hover:bg-slate-700" onClick={() => setRespondendo(null)} aria-label="Cancelar resposta" title="Cancelar (Esc)">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          )}
           {anexo && (
             <div className="mb-2 flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-[14px] dark:bg-slate-800">
               <Paperclip className="h-4 w-4 shrink-0" aria-hidden />
