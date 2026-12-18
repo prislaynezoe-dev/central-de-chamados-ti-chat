@@ -2,7 +2,8 @@ import { FileSpreadsheet, FileText, Hash, Megaphone, Users } from 'lucide-react'
 import { useEffect, useState } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
 import { ehPlanilha, rotuloTipo } from '../../lib/anexos';
-import type { ConversaChat, MensagemChat } from '../../lib/chat/tipos';
+import { ehAudio, type ConversaChat, type MensagemChat } from '../../lib/chat/tipos';
+import { PlayerAudio } from './Audio';
 
 const CORES = [
   'bg-cyan-100 text-cyan-900', 'bg-amber-100 text-amber-900', 'bg-violet-100 text-violet-900', 'bg-emerald-100 text-emerald-900',
@@ -66,6 +67,11 @@ export function tamanhoArquivo(b: number | null) {
 }
 
 export function Anexo({ m, minha }: { m: MensagemChat; minha: boolean }) {
+  if (m.anexo_path && ehAudio(m.anexo_tipo)) return <PlayerAudio m={m} minha={minha} />;
+  return <AnexoArquivo m={m} minha={minha} />;
+}
+
+function AnexoArquivo({ m, minha }: { m: MensagemChat; minha: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (m.anexo_path) chatApi.urlAnexo(m.anexo_path).then(setUrl).catch(() => setUrl(null));
@@ -125,7 +131,7 @@ export function resumoMensagem(m: MensagemChat | null | undefined) {
   if (!m) return 'Mensagem não encontrada';
   if (m.removida) return 'Mensagem apagada';
   if (m.texto) return m.texto.length > 160 ? `${m.texto.slice(0, 159)}…` : m.texto;
-  return `📎 ${m.anexo_nome ?? 'Anexo'}`;
+  return `${ehAudio(m.anexo_tipo) ? '🎤' : '📎'} ${m.anexo_nome ?? 'Anexo'}`;
 }
 
 /** Citação da mensagem respondida, dentro do balão */

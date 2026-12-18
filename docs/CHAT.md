@@ -41,6 +41,12 @@ select cron.schedule('retencao-chat', '0 6 * * *', $$select aplicar_retencao_cha
 - O registro antigo de remoções feitas por moderadores continua guardado na tabela `moderacao_log`.
 - Conversas diretas continuam privadas: nem o administrador lê as conversas diretas dos outros.
 
+### 6. Áudio e emojis (a partir da v20)
+- **Mensagem de voz** só nas conversas diretas (privadas). Até 5 minutos por áudio. Fica guardada na mesma pasta `chat` do Storage, com o mesmo link temporário de 1 hora e as mesmas regras de quem pode ver.
+- O banco recusa áudio em canais e grupos (regra na tabela `mensagens` e no Storage).
+- O site precisa do cabeçalho `Permissions-Policy: microphone=(self)` (está no `vercel.json`).
+- **Emojis** funcionam em todas as conversas. São texto comum: não precisam de nada no banco.
+
 ## Gerenciar canais (administrador)
 
 Pelo Supabase → **Table Editor**:
@@ -67,5 +73,5 @@ Pelo Supabase → **Table Editor**:
 |---|---|
 | "Esta parte ainda não foi ativada no banco" | Faltou o passo 1. |
 | Mensagens só aparecem depois de atualizar a página | Confira o passo 2 (publicação `supabase_realtime`). |
-| Anexo não envia | Confira se o bucket `chat` existe em **Storage**. O limite é 10 MB e só imagens ou PDF. |
+| Anexo não envia | Confira se o bucket `chat` existe em **Storage**. O limite é 10 MB: imagens, PDF, Excel e (nas conversas diretas) áudio. |
 | Alguém não vê o canal do setor | Confira o setor da pessoa na tela Pessoas. |

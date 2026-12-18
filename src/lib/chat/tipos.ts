@@ -1,3 +1,4 @@
+import { LIMITE_ANEXO as LIMITE_ANEXO_CHAT, tipoDoArquivo as tipoDoArquivoBase, validarArquivo as validarArquivoBase } from '../anexos';
 export type TipoCanal = 'setor' | 'geral' | 'grupo' | 'direto';
 
 export interface ConversaChat {
@@ -110,3 +111,46 @@ export interface ChatApi {
 
 export { TIPOS_ANEXO, LIMITE_ANEXO } from '../anexos';
 export { validarArquivo as validarAnexo } from '../anexos';
+
+/* ---------------------------------------------------------------------
+   Áudio (mensagem de voz) — só nas conversas privadas (diretas).
+   O navegador grava em WebM/Opus (Chrome, Edge, Firefox) ou MP4/AAC (Safari/iPhone).
+   --------------------------------------------------------------------- */
+export const TIPOS_AUDIO = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac'];
+/** Tempo máximo de uma gravação */
+export const LIMITE_AUDIO_SEG = 5 * 60;
+const EXT_AUDIO: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' };
+
+/** Tipo "puro" do áudio (sem ";codecs=…"), ou null se não for áudio aceito */
+export function tipoAudio(f: Blob): string | null {
+  const t = f.type.split(';')[0].trim().toLowerCase();
+  return TIPOS_AUDIO.includes(t) ? t : null;
+}
+export const ehAudio = (tipo: string | null | undefined) => !!tipo && tipo.startsWith('audio/');
+export const extensaoAudio = (tipo: string) => EXT_AUDIO[tipo] ?? 'webm';
+
+export function duracaoTexto(seg: number) {
+  const s = Math.max(0, Math.round(seg));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+/** Nome mostrado (e usado no aviso do celular): "Mensagem de voz (0:12)" */
+export const nomeAudio = (seg: number) => `Mensagem de voz (${duracaoTexto(seg)})`;
+/** Duração guardada no nome do áudio (o WebM gravado pelo Chrome não informa a duração ao tocar) */
+export function duracaoDoNome(nome: string | null | undefined): number | null {
+  const r = /\((\d+):(\d{2})\)/.exec(nome ?? '');
+  return r ? Number(r[1]) * 60 + Number(r[2]) : null;
+}
+
+/** Validação dos anexos do chat: os de sempre (imagem, PDF, Excel) + áudio gravado */
+export function validarAnexoChat(f: File): string | null {
+  if (tipoAudio(f)) return f.size > LIMITE_ANEXO_CHAT ? 'O áudio ficou grande demais. Grave um áudio mais curto.' : null;
+  return validarArquivoBase(f);
+}
+/** Tipo a gravar no banco/Storage */
+export function tipoAnexoChat(f: File): string | null {
+  return tipoAudio(f) ?? tipoDoArquivoBase(f);
+}
+/** Nome guardado: áudio sem a extensão ("Mensagem de voz (0:12)") */
+export function nomeAnexoChat(f: File): string {
+  return (tipoAudio(f) ? f.name.replace(/\.[a-z0-9]+$/i, '') : f.name).slice(0, 200);
+}

@@ -1,8 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { erroAmigavel } from '../api-supabase';
 import type { ChatApi, MensagemChat, NotaChat } from './tipos';
-import { validarAnexo } from './tipos';
-import { tipoDoArquivo } from '../anexos';
+import { nomeAnexoChat, tipoAnexoChat, validarAnexoChat } from './tipos';
 
 const CAMPOS = 'id, canal_id, autor_id, texto, anexo_path, anexo_nome, anexo_tipo, anexo_tamanho, removida, criada_em, resposta_a';
 const CAMPOS_NOTA = 'id, canal_id, texto, alarme_em, concluida, alarme_visto_em, criada_em';
@@ -33,14 +32,14 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       const autor_id = await uid();
       let anexoCampos = {};
       if (anexo) {
-        const problema = validarAnexo(anexo);
+        const problema = validarAnexoChat(anexo);
         if (problema) throw new Error(problema);
         const nome = anexo.name.normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80);
         const path = `${canalId}/${autor_id}/${Date.now()}-${nome}`;
-        const tipo = tipoDoArquivo(anexo)!;
+        const tipo = tipoAnexoChat(anexo)!;
         const { error } = await sb.storage.from('chat').upload(path, anexo, { contentType: tipo });
         if (error) erroAmigavel(error);
-        anexoCampos = { anexo_path: path, anexo_nome: anexo.name.slice(0, 200), anexo_tipo: tipo, anexo_tamanho: anexo.size };
+        anexoCampos = { anexo_path: path, anexo_nome: nomeAnexoChat(anexo), anexo_tipo: tipo, anexo_tamanho: anexo.size };
       }
       const { data, error } = await sb.from('mensagens').insert({ canal_id: canalId, autor_id, texto: texto.trim(), resposta_a: respostaA ?? null, ...anexoCampos }).select(CAMPOS).single();
       if (error) {

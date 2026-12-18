@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
 import { podeApagar, validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
+import { BarraGravando, BotaoMicrofone, gravacaoSuportada, useGravador } from './Audio';
+import { BotaoEmoji, SeletorEmoji } from './Emojis';
 import { ACEITA_ANEXO } from '../../lib/anexos';
 import { useAviso } from '../../lib/aviso';
 import { useSessao } from '../../lib/sessao';
@@ -38,6 +40,9 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
   const [busca, setBusca] = useSearchParams();
   const [notasAbertas, setNotasAbertas] = useState(false);
   const notasPendentes = useNotasPendentes(canalId);
+  const [emojisAbertos, setEmojisAbertos] = useState(false);
+  const avisoErro = useCallback((msg: string) => aviso(msg, 'erro'), [aviso]);
+  const gravador = useGravador(avisoErro);
 
   // a lixeira some sozinha quando passam os 5 minutos
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 15_000); return () => clearInterval(t); }, []);
@@ -64,7 +69,18 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     }
   }, [canalId]);
 
-  useEffect(() => { carregar(); setTexto(''); setAnexo(null); setRespondendo(null); setNotasAbertas(false); }, [carregar]);
+  useEffect(() => { carregar(); setTexto(''); setAnexo(null); setRespondendo(null); setNotasAbertas(false); setEmojisAbertos(false); }, [carregar]);
+  // trocou de conversa no meio da gravação: descarta
+  const pararGravacao = gravador.parar;
+  useEffect(() => () => { pararGravacao(true); }, [canalId, pararGravacao]);
+  // Esc cancela a gravação
+  const gravando = gravador.estado === 'gravando';
+  useEffect(() => {
+    if (!gravando) return;
+    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') pararGravacao(true); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [gravando, pararGravacao]);
   useEffect(() => { if (msgs && window.matchMedia('(min-width: 768px)').matches) campo.current?.focus(); }, [canalId, msgs === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tempo real: mensagens chegando nesta conversa
@@ -119,24 +135,49 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     campo.current?.focus();
   }
 
-  async function enviar(e?: FormEvent) {
+  async function enviar(e?: FormEvent, audio?: File) {
     e?.preventDefault();
-    if ((!texto.trim() && !anexo) || enviando) return;
+    if ((!texto.trim() && !anexo && !audio) || enviando) return;
     setEnviando(true);
     try {
-      const m = await chatApi.enviar(canalId, texto, anexo, respondendo?.id);
+      // áudio vai sozinho; o texto digitado (se houver) fica no campo
+      const m = audio
+        ? await chatApi.enviar(canalId, '', audio, respondendo?.id)
+        : await chatApi.enviar(canalId, texto, anexo, respondendo?.id);
       irProFim.current = true;
       setMsgs((ms) => (ms && !ms.some((x) => x.id === m.id) ? [...ms, m] : ms));
       atualizarConversa(canalId, { ultima_texto: m.texto, ultima_autor_id: m.autor_id, ultima_anexo: !!m.anexo_path, ultima_em: m.criada_em, nao_lidas: 0 });
-      setTexto('');
-      setAnexo(null);
+      if (!audio) { setTexto(''); setAnexo(null); }
       setRespondendo(null);
+      setEmojisAbertos(false);
       campo.current?.focus();
     } catch (e) {
       aviso(textoErro(e), 'erro');
     } finally {
       setEnviando(false);
     }
+  }
+
+  async function enviarAudio() {
+    const f = await gravador.parar();
+    if (f) await enviar(undefined, f);
+  }
+
+  /** Coloca o emoji onde está o cursor do campo de texto */
+  function inserirEmoji(emoji: string) {
+    const el = campo.current;
+    const ini = el?.selectionStart ?? texto.length;
+    const fimSel = el?.selectionEnd ?? texto.length;
+    const novo = (texto.slice(0, ini) + emoji + texto.slice(fimSel)).slice(0, 4000);
+    setTexto(novo);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = ini + emoji.length;
+      el.setSelectionRange(pos, pos);
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    });
   }
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -191,6 +232,8 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     ) : <Carregando />;
   }
 
+  // áudio: só nas conversas privadas (diretas)
+  const podeGravar = conversa.tipo === 'direto' && gravacaoSuportada();
   const outro = conversa.outro_usuario_id ? pessoas.get(conversa.outro_usuario_id) : null;
   const outroOnline = !!conversa.outro_usuario_id && online.has(conversa.outro_usuario_id);
   const subtitulo = conversa.tipo === 'direto'
@@ -388,7 +431,11 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
               </button>
             </div>
           )}
-          <div className="flex items-end gap-2">
+          <div className="relative flex items-end gap-2">
+            {emojisAbertos && <SeletorEmoji aoEscolher={inserirEmoji} aoFechar={() => setEmojisAbertos(false)} />}
+            {gravador.estado === 'gravando' ? (
+              <BarraGravando segundos={gravador.segundos} enviando={enviando} aoCancelar={() => gravador.parar(true)} aoEnviar={enviarAudio} />
+            ) : (<>
             <input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept={ACEITA_ANEXO} onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
             <label htmlFor={`anexo-chat-${canalId}`} className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800" title="Anexar imagem, PDF ou planilha Excel (até 10 MB)">
               <Paperclip className="h-5 w-5" aria-hidden />
@@ -410,13 +457,21 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
               placeholder={conversa.tipo === 'direto' ? `Mensagem para ${outro?.nome.split(' ')[0] ?? ''}` : `Mensagem em ${nomeConversa(conversa)}`}
               className="campo max-h-40 min-h-[48px] flex-1 resize-none rounded-2xl py-3"
             />
-            <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !anexo)} aria-label="Enviar mensagem">
-              {enviando ? <Girando /> : <SendHorizontal className="h-5 w-5" aria-hidden />}
-            </button>
+            <BotaoEmoji aberto={emojisAbertos} aoClicar={() => setEmojisAbertos((a) => !a)} />
+            {podeGravar && !texto.trim() && !anexo && !enviando ? (
+              <BotaoMicrofone pedindo={gravador.estado === 'pedindo'} aoClicar={() => { setEmojisAbertos(false); gravador.iniciar(); }} />
+            ) : (
+              <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !anexo)} aria-label="Enviar mensagem">
+                {enviando ? <Girando /> : <SendHorizontal className="h-5 w-5" aria-hidden />}
+              </button>
+            )}
+            </>)}
           </div>
           <p className="mt-1.5 flex items-center gap-1 px-1 text-[12px] texto-suave">
             <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Evite enviar documentos de clientes por aqui. Enter envia; Shift+Enter pula linha.
+            {gravador.estado === 'gravando'
+              ? 'O áudio só é enviado quando você aperta Enviar. A lixeira descarta a gravação.'
+              : `Evite enviar documentos de clientes por aqui. Enter envia; Shift+Enter pula linha.${podeGravar ? ' O microfone grava um áudio.' : ''}`}
           </p>
         </form>
       ) : (
