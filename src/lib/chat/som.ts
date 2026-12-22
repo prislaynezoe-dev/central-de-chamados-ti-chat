@@ -28,6 +28,37 @@ export function tocarPlim() {
   }
 }
 
+/** "Chamar a atenção": dois zumbidos graves e curtos, como a campainha do MSN */
+export function tocarChamada() {
+  if (!somLigado()) return;
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const t0 = ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = t0 + i * 0.3;
+      const osc = ctx.createOscillator();
+      const tremor = ctx.createOscillator();
+      const forca = ctx.createGain();
+      const ganho = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(330, t);
+      tremor.frequency.setValueAtTime(28, t);
+      forca.gain.setValueAtTime(110, t);
+      tremor.connect(forca).connect(osc.frequency);
+      ganho.gain.setValueAtTime(0.0001, t);
+      ganho.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      ganho.gain.setValueAtTime(0.3, t + 0.2);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      osc.connect(ganho).connect(ctx.destination);
+      osc.start(t); tremor.start(t);
+      osc.stop(t + 0.28); tremor.stop(t + 0.28);
+    }
+  } catch {
+    /* navegador sem áudio: tudo bem */
+  }
+}
+
 /** Alarme alto e repetido (notas com prazo). Toca até parar() ou por 2 minutos.
  *  Não depende da chave "Som a cada nova mensagem": alarme sempre toca. */
 export function tocarAlarme(): () => void {

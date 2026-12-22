@@ -35,9 +35,9 @@ Para a limpeza rodar sozinha toda madrugada (o `pg_cron` já foi ativado no pass
 select cron.schedule('retencao-chat', '0 6 * * *', $$select aplicar_retencao_chat()$$);
 ```
 
-### 5. Apagar mensagens (a partir da v19)
-- Cada pessoa só apaga **as próprias mensagens**, e só nos **primeiros 5 minutos**. Depois disso a mensagem fica permanente.
-- Ninguém apaga mensagem de outra pessoa (nem administrador nem moderador). A marcação "Moderador do chat" saiu da tela Pessoas.
+### 5. Editar mensagens (a partir da v21, no lugar de apagar)
+- Cada pessoa só edita **as próprias mensagens**, e só nos **primeiros 5 minutos** (função `editar_mensagem`). A mensagem fica marcada como "editada".
+- Ninguém apaga mensagens. As apagadas antes da v21 continuam como "Mensagem removida".
 - O registro antigo de remoções feitas por moderadores continua guardado na tabela `moderacao_log`.
 - Conversas diretas continuam privadas: nem o administrador lê as conversas diretas dos outros.
 
@@ -46,6 +46,10 @@ select cron.schedule('retencao-chat', '0 6 * * *', $$select aplicar_retencao_cha
 - O banco recusa áudio em canais e grupos (regra na tabela `mensagens` e no Storage).
 - O site precisa do cabeçalho `Permissions-Policy: microphone=(self)` (está no `vercel.json`).
 - **Emojis** funcionam em todas as conversas. São texto comum: não precisam de nada no banco.
+
+### 7. Chamar a atenção (a partir da v21)
+- Só em conversas diretas, uma vez a cada 30 segundos (regra no banco, coluna `mensagens.chamada`).
+- É uma mensagem comum: conta como não lida e gera o aviso push.
 
 ## Gerenciar canais (administrador)
 

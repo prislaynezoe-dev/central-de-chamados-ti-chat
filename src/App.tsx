@@ -8,6 +8,8 @@ import Entrar from './pages/Entrar';
 import Inicio from './pages/Inicio';
 import NovaSenha from './pages/NovaSenha';
 import NovoChamado from './pages/NovoChamado';
+import Materiais from './pages/Materiais';
+import Perfil from './pages/Perfil';
 import Conhecimento from './pages/ti/Conhecimento';
 import Painel from './pages/ti/Painel';
 import Chat from './pages/chat/Chat';
@@ -39,6 +41,8 @@ export default function App() {
             <Route path="/chamados/:id" element={<Chamado />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/chat/:id" element={<Chat />} />
+            <Route path="/perfil" element={<Perfil />} />
+            <Route path="/conhecimento" element={ehTI ? <Navigate to="/ti/conhecimento" replace /> : <Materiais />} />
             <Route path="/ti" element={ehTI ? <Painel /> : <Navigate to="/" replace />} />
             <Route path="/ti/conhecimento" element={ehTI ? <Conhecimento /> : <Navigate to="/" replace />} />
             <Route path="/admin/pessoas" element={ehAdmin ? <Pessoas /> : <Navigate to="/" replace />} />

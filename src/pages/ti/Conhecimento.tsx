@@ -1,4 +1,4 @@
-import { BookOpen, Eye, EyeOff, FlaskConical, MessageSquareText, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Eye, EyeOff, FlaskConical, MessageSquareText, Plus, Presentation, Save, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArtigoAjuda } from '../../components/ArtigoAjuda';
 import { Layout } from '../../components/Layout';
@@ -7,13 +7,15 @@ import { api } from '../../lib/api';
 import { useAviso } from '../../lib/aviso';
 import { dataHora } from '../../lib/formato';
 import { sugerirArtigos } from '../../lib/sugestoes';
-import type { Artigo, Categoria, NovaRespostaPronta, NovoArtigo, RespostaPronta } from '../../lib/types';
+import { AbaMateriais } from './AbaMateriais';
+import type { Artigo, Categoria, Material, NovaRespostaPronta, NovoArtigo, RespostaPronta } from '../../lib/types';
 
 /* Base de conhecimento (só T.I.)
    - Artigos de ajuda: aparecem como sugestão quando o colaborador descreve o problema ao abrir chamado.
+   - Materiais: manuais, apresentações e vídeos que todos veem na tela (só a T.I. baixa).
    - Respostas prontas: textos que a T.I. insere na conversa do chamado com um clique. */
 
-type Aba = 'artigos' | 'respostas';
+type Aba = 'artigos' | 'respostas' | 'materiais';
 
 const ARTIGO_VAZIO: NovoArtigo = { titulo: '', resumo: '', conteudo: '', categoria_id: null, palavras_chave: '', publicado: true };
 const RESPOSTA_VAZIA: NovaRespostaPronta = { titulo: '', texto: '', categoria_id: null, ativo: true };
@@ -25,15 +27,17 @@ export default function Conhecimento() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [artigos, setArtigos] = useState<Artigo[] | null>(null);
   const [respostas, setRespostas] = useState<RespostaPronta[] | null>(null);
+  const [materiais, setMateriais] = useState<Material[] | null>(null);
   const [erro, setErro] = useState('');
 
   async function carregar() {
     setErro('');
     try {
-      const [c, a, r] = await Promise.all([api.categorias(), api.todosArtigos(), api.respostasProntas()]);
+      const [c, a, r, m] = await Promise.all([api.categorias(), api.todosArtigos(), api.respostasProntas(), api.materiais()]);
       setCategorias(c);
       setArtigos(a);
       setRespostas(r);
+      setMateriais(m);
     } catch (e) {
       setErro(textoErro(e));
     }
@@ -56,19 +60,22 @@ export default function Conhecimento() {
       <p className="mb-5 mt-1 max-w-3xl texto-suave texto-corrido">
         Os <strong>artigos de ajuda</strong> aparecem sozinhos para o colaborador enquanto ele descreve o problema ao abrir um chamado.
         Se o artigo resolver, o chamado nem chega a ser aberto. As <strong>respostas prontas</strong> ficam disponíveis na conversa de cada chamado.
+        Os <strong>materiais</strong> são manuais e vídeos que todos abrem na tela.
       </p>
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="O que editar">
         {abaBotao('artigos', 'Artigos de ajuda', artigos?.length, BookOpen)}
         {abaBotao('respostas', 'Respostas prontas', respostas?.length, MessageSquareText)}
+        {abaBotao('materiais', 'Materiais', materiais?.length, Presentation)}
       </div>
       {erro && <MensagemErro erro={erro} aoTentarDeNovo={carregar} />}
-      {!erro && (!artigos || !respostas) && <Carregando />}
+      {!erro && (!artigos || !respostas || !materiais) && <Carregando />}
       {artigos && respostas && aba === 'artigos' && (
         <AbaArtigos artigos={artigos} categorias={categorias} nomeCategoria={nomeCategoria} aoMudar={carregar} />
       )}
       {artigos && respostas && aba === 'respostas' && (
         <AbaRespostas respostas={respostas} categorias={categorias} nomeCategoria={nomeCategoria} aoMudar={carregar} />
       )}
+      {materiais && aba === 'materiais' && <AbaMateriais materiais={materiais} aoMudar={carregar} />}
     </Layout>
   );
 }

@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { erroAmigavel } from '../api-supabase';
+import { resolverFotos } from '../fotos';
 import type { ChatApi, MensagemChat, NotaChat } from './tipos';
-import { nomeAnexoChat, tipoAnexoChat, validarAnexoChat } from './tipos';
+import { TEXTO_CHAMADA, nomeAnexoChat, tipoAnexoChat, validarAnexoChat } from './tipos';
 
-const CAMPOS = 'id, canal_id, autor_id, texto, anexo_path, anexo_nome, anexo_tipo, anexo_tamanho, removida, criada_em, resposta_a';
+const CAMPOS = 'id, canal_id, autor_id, texto, anexo_path, anexo_nome, anexo_tipo, anexo_tamanho, removida, criada_em, resposta_a, editada, chamada';
 const CAMPOS_NOTA = 'id, canal_id, texto, alarme_em, concluida, alarme_visto_em, criada_em';
 
 export function criarChatSupabase(sb: SupabaseClient): ChatApi {
@@ -64,9 +65,17 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       if (error) erroAmigavel(error);
       return data as number;
     },
-    async remover(mensagemId) {
-      const { error } = await sb.rpc('remover_mensagem', { p_mensagem: mensagemId });
+    async editar(mensagemId, texto) {
+      const { error } = await sb.rpc('editar_mensagem', { p_mensagem: mensagemId, p_texto: texto });
       if (error) erroAmigavel(error);
+    },
+    async chamarAtencao(canalId) {
+      const { data, error } = await sb.from('mensagens').insert({ canal_id: canalId, autor_id: await uid(), texto: TEXTO_CHAMADA, chamada: true }).select(CAMPOS).single();
+      if (error) {
+        if (/row-level security/i.test(error.message)) throw new Error('Você não pode enviar mensagens nesta conversa.');
+        erroAmigavel(error);
+      }
+      return data as MensagemChat;
     },
     async notas(canalId) {
       let q = sb.from('notas_chat').select(CAMPOS_NOTA);
@@ -92,10 +101,12 @@ export function criarChatSupabase(sb: SupabaseClient): ChatApi {
       if (error) erroAmigavel(error);
     },
     async pessoas() {
-      const { data, error } = await sb.from('profiles').select('id, nome, ramal, setor:setores(nome)').eq('ativo', true).order('nome');
+      const { data, error } = await sb.from('profiles').select('id, nome, ramal, foto, setor:setores(nome)').eq('ativo', true).order('nome');
       if (error) erroAmigavel(error);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data ?? []).map((p: any) => ({ id: p.id, nome: p.nome, ramal: p.ramal, setor_nome: p.setor?.nome ?? null }));
+      const lista = (data ?? []) as any[];
+      const fotos = await resolverFotos(sb, lista.map((p) => p.foto));
+      return lista.map((p, i) => ({ id: p.id, nome: p.nome, ramal: p.ramal, setor_nome: p.setor?.nome ?? null, foto: fotos[i] }));
     },
     async grupos() {
       const { data, error } = await sb.rpc('canais_gerenciaveis');

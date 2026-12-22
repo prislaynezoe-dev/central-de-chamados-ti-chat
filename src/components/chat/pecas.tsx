@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { chatApi } from '../../lib/chat/api-chat';
 import { ehPlanilha, rotuloTipo } from '../../lib/anexos';
 import { ehAudio, type ConversaChat, type MensagemChat } from '../../lib/chat/tipos';
+import { useChatOpcional } from '../../lib/chat/contexto';
+import { DesenhoAvatar, existeAvatar } from '../Avatares';
 import { PlayerAudio } from './Audio';
 
 const CORES = [
@@ -15,14 +17,27 @@ export function iniciais(nome: string) {
   return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
 }
 
-export function Avatar({ id, nome, online, tamanho = 'md' }: { id: string; nome: string; online?: boolean; tamanho?: 'sm' | 'md' }) {
+const TAMANHOS = { sm: 'h-8 w-8 text-[12px]', md: 'h-11 w-11 text-[15px]', lg: 'h-28 w-28 text-[34px]' };
+
+/** Foto, avatar ou iniciais. Sem "foto", usa a que está na lista de colegas. */
+export function Avatar({ id, nome, online, tamanho = 'md', foto }: { id: string; nome: string; online?: boolean; tamanho?: keyof typeof TAMANHOS; foto?: string | null }) {
+  const daLista = useChatOpcional()?.pessoas.get(id)?.foto ?? null;
+  const f = foto === undefined ? daLista : foto;
+  const [quebrada, setQuebrada] = useState<string | null>(null); // foto apagada ou endereço vencido: volta para as iniciais
   const h = [...id].reduce((t, c) => t + c.charCodeAt(0), 0);
-  const dim = tamanho === 'sm' ? 'h-8 w-8 text-[12px]' : 'h-11 w-11 text-[15px]';
+  const dim = TAMANHOS[tamanho];
+  const desenho = f?.startsWith('avatar:') ? f.slice(7) : null;
   return (
     <span className="relative inline-flex shrink-0">
-      <span className={`flex items-center justify-center rounded-full font-semibold ${dim} ${CORES[h % CORES.length]}`} aria-hidden>
-        {iniciais(nome)}
-      </span>
+      {desenho && existeAvatar(desenho) ? (
+        <DesenhoAvatar id={desenho} className={`rounded-full ${dim}`} />
+      ) : f && !desenho && f !== quebrada ? (
+        <img src={f} alt="" className={`rounded-full bg-slate-200 object-cover dark:bg-slate-700 ${dim}`} onError={() => setQuebrada(f)} draggable={false} />
+      ) : (
+        <span className={`flex items-center justify-center rounded-full font-semibold ${dim} ${CORES[h % CORES.length]}`} aria-hidden>
+          {iniciais(nome)}
+        </span>
+      )}
       {online !== undefined && (
         <span
           className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${online ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`}

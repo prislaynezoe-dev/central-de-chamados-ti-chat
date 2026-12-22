@@ -2,6 +2,7 @@ import { KeyRound, LifeBuoy, LogOut, MessagesSquare, Moon, Sun } from 'lucide-re
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { Avatar } from './chat/pecas';
 import { Marca } from './Marca';
 import { Sino } from './Sino';
 import { useChatOpcional } from '../lib/chat/contexto';
@@ -20,7 +21,7 @@ function Contador({ n, className = '' }: { n: number; className?: string }) {
 
 /** Troca entre os dois módulos: barra lateral no computador, abas embaixo no celular */
 export function Modulos() {
-  const { ehTI } = useSessao();
+  const { usuario, ehTI } = useSessao();
   const chat = useChatOpcional();
   const local = useLocation();
   const navegar = useNavigate();
@@ -55,6 +56,11 @@ export function Modulos() {
         ))}
         <Sino variante="lateral" />
         <div className="mt-auto flex flex-col items-center gap-1">
+          {usuario && (
+            <NavLink to="/perfil" className={({ isActive }) => `mb-1 flex rounded-full ring-2 transition hover:ring-white/70 ${isActive ? 'ring-ciano-500' : 'ring-white/25'}`} aria-label="Meu perfil: trocar foto ou avatar" title="Meu perfil (foto ou avatar)">
+              <Avatar id={usuario.id} nome={usuario.nome} />
+            </NavLink>
+          )}
           <button
             className="flex h-11 w-11 items-center justify-center rounded-xl text-white/65 hover:bg-white/10 hover:text-white"
             onClick={() => setEscuro(alternarTema())}

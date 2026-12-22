@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { resetarDemo } from '../lib/api-demo';
 import { useSessao } from '../lib/sessao';
 import { alternarTema, temaEscuro } from '../lib/tema';
+import { Avatar } from './chat/pecas';
 import { MarcaComNome } from './Marca';
 import { Modulos } from './Modulos';
 
@@ -55,6 +56,12 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
               <Inbox className="h-5 w-5" aria-hidden />
               <span>{ehTI ? 'Meus pedidos' : 'Meus chamados'}</span>
             </NavLink>
+            {!ehTI && (
+              <NavLink to="/conhecimento" className={itemMenu} title="Manuais, apresentações e vídeos da T.I.">
+                <BookOpen className="h-5 w-5" aria-hidden />
+                <span>Conhecimento</span>
+              </NavLink>
+            )}
             {ehAdmin && (
               <NavLink to="/admin/pessoas" className={itemMenu}>
                 <Users className="h-5 w-5" aria-hidden />
@@ -66,6 +73,11 @@ export function Layout({ children, largo = false }: { children: ReactNode; largo
                 <Clock className="h-5 w-5" aria-hidden />
                 <span>Prazos</span>
               </NavLink>
+            )}
+            {usuario && (
+              <Link to="/perfil" className="inline-flex h-11 w-11 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 md:hidden" aria-label="Meu perfil" title="Meu perfil">
+                <Avatar id={usuario.id} nome={usuario.nome} tamanho="sm" />
+              </Link>
             )}
             <button
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"

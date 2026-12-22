@@ -32,6 +32,10 @@ export interface MensagemChat {
   criada_em: string;
   /** id da mensagem respondida (citação) */
   resposta_a?: number | null;
+  /** true = o texto foi editado depois de enviado */
+  editada?: boolean;
+  /** true = "chamar a atenção": a tela de quem recebe treme */
+  chamada?: boolean;
 }
 
 /** Nota com alarme de uma conversa individual. Só quem escreveu vê. */
@@ -46,16 +50,22 @@ export interface NotaChat {
   criada_em: string;
 }
 
-/** Tempo para apagar a própria mensagem. Depois disso ela fica permanente. */
-export const PRAZO_APAGAR_MS = 5 * 60_000;
-export const podeApagar = (m: MensagemChat, meuId: string | undefined, agora = Date.now()) =>
-  !m.removida && !!meuId && m.autor_id === meuId && agora - new Date(m.criada_em).getTime() < PRAZO_APAGAR_MS;
+/** Tempo para editar a própria mensagem. Depois disso ela fica permanente. */
+export const PRAZO_EDITAR_MS = 5 * 60_000;
+export const podeEditar = (m: MensagemChat, meuId: string | undefined, agora = Date.now()) =>
+  !m.removida && !m.chamada && !ehAudio(m.anexo_tipo) && !!meuId && m.autor_id === meuId && agora - new Date(m.criada_em).getTime() < PRAZO_EDITAR_MS;
+
+/** "Chamar a atenção" (conversa direta): intervalo mínimo entre uma chamada e outra */
+export const INTERVALO_CHAMADA_MS = 30_000;
+export const TEXTO_CHAMADA = '🔔 Chamou a atenção';
 
 export interface PessoaChat {
   id: string;
   nome: string;
   setor_nome: string | null;
   ramal: string | null;
+  /** 'avatar:<nome>' (banco de avatares), endereço da foto enviada, ou null = iniciais */
+  foto: string | null;
 }
 
 export interface GrupoChat {
@@ -89,8 +99,10 @@ export interface ChatApi {
   marcarLido(canalId: number): Promise<void>;
   silenciar(canalId: number, silenciar: boolean): Promise<void>;
   abrirDireta(usuarioId: string): Promise<number>;
-  /** Apaga a própria mensagem (só nos primeiros 5 minutos) */
-  remover(mensagemId: number): Promise<void>;
+  /** Edita o texto da própria mensagem (só nos primeiros 5 minutos) */
+  editar(mensagemId: number, texto: string): Promise<void>;
+  /** Treme a tela da outra pessoa (só em conversa direta, uma vez a cada 30 segundos) */
+  chamarAtencao(canalId: number): Promise<MensagemChat>;
   /** Notas com alarme. Sem canalId = todas as minhas notas pendentes com alarme */
   notas(canalId?: number): Promise<NotaChat[]>;
   salvarNota(nota: { id?: number; canal_id: number; texto: string; alarme_em: string | null }): Promise<NotaChat>;

@@ -1,7 +1,7 @@
 import { idSessaoDemo } from '../api-demo';
 import { SETORES, USUARIOS } from '../demo-dados';
 import type { ChatApi, ConversaChat, MensagemChat, NotaChat, TipoCanal } from './tipos';
-import { PRAZO_APAGAR_MS } from './tipos';
+import { ehAudio, INTERVALO_CHAMADA_MS, PRAZO_EDITAR_MS, TEXTO_CHAMADA } from './tipos';
 import { nomeAnexoChat, tipoAnexoChat, validarAnexoChat } from './tipos';
 
 /* MODO DEMONSTRAÇÃO do chat: guarda tudo no navegador e usa BroadcastChannel
@@ -241,18 +241,42 @@ export function criarChatDemo(): ChatApi {
       }
       return c.id;
     },
-    async remover(mensagemId) {
+    async editar(mensagemId, texto) {
       await espera();
       const uid = eu();
       const b = carregar();
       const m = b.mensagens.find((x) => x.id === mensagemId);
       if (!m) throw new Error('Mensagem não encontrada.');
-      if (m.autor_id !== uid) throw new Error('Você só pode apagar as suas próprias mensagens.');
-      if (Date.now() - new Date(m.criada_em).getTime() > PRAZO_APAGAR_MS) throw new Error('Passaram mais de 5 minutos: esta mensagem ficou permanente e não pode mais ser apagada.');
-      if (m.anexo_path) delete b.anexos[m.anexo_path];
-      Object.assign(m, { removida: true, texto: '', anexo_path: null, anexo_nome: null });
+      if (m.autor_id !== uid) throw new Error('Você só pode editar as suas próprias mensagens.');
+      if (m.removida || m.chamada || ehAudio(m.anexo_tipo)) throw new Error('Esta mensagem não pode ser editada.');
+      if (Date.now() - new Date(m.criada_em).getTime() > PRAZO_EDITAR_MS) throw new Error('Passaram mais de 5 minutos: esta mensagem não pode mais ser editada.');
+      const novo = texto.trim().slice(0, 4000);
+      if (!novo && !m.anexo_path) throw new Error('A mensagem não pode ficar vazia.');
+      if (novo === m.texto) return;
+      Object.assign(m, { texto: novo, editada: true });
       salvar(b);
       emitir(m, 'UPDATE');
+    },
+    async chamarAtencao(canalId) {
+      await espera();
+      const uid = eu();
+      const b = carregar();
+      const c = b.canais.find((x) => x.id === canalId);
+      if (!c || !podePostar(b, c, uid)) throw new Error('Você não pode enviar mensagens nesta conversa.');
+      if (c.tipo !== 'direto') throw new Error('Só dá para chamar a atenção em conversas diretas.');
+      if (b.mensagens.some((x) => x.canal_id === canalId && x.autor_id === uid && x.chamada && Date.now() - new Date(x.criada_em).getTime() < INTERVALO_CHAMADA_MS)) {
+        throw new Error('Você acabou de chamar a atenção. Espere 30 segundos para chamar de novo.');
+      }
+      const m: MensagemChat = {
+        id: b.ids++, canal_id: canalId, autor_id: uid, texto: TEXTO_CHAMADA, anexo_path: null, anexo_nome: null, anexo_tipo: null,
+        anexo_tamanho: null, removida: false, criada_em: new Date().toISOString(), resposta_a: null, chamada: true,
+      };
+      b.mensagens.push(m);
+      c.ultima_mensagem_em = m.criada_em;
+      membro(b, canalId, uid)!.ultima_leitura = m.criada_em;
+      salvar(b);
+      emitir(m, 'INSERT');
+      return m;
     },
     async notas(canalId) {
       const uid = eu();
@@ -291,7 +315,8 @@ export function criarChatDemo(): ChatApi {
       salvar(b);
     },
     async pessoas() {
-      return USUARIOS.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, ramal: u.ramal, setor_nome: SETORES.find((s) => s.id === u.setor_id)?.nome ?? null }))
+      const banco = JSON.parse(localStorage.getItem('central-chamados-demo-v1') ?? '{}') as { usuarios?: { id: string; foto?: string | null }[] };
+      return USUARIOS.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, ramal: u.ramal, setor_nome: SETORES.find((s) => s.id === u.setor_id)?.nome ?? null, foto: banco.usuarios?.find((x) => x.id === u.id)?.foto ?? null }))
         .sort((a, b) => a.nome.localeCompare(b.nome));
     },
     async grupos() {

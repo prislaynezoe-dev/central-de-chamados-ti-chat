@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAviso } from '../aviso';
 import { useSessao } from '../sessao';
 import { chatApi } from './api-chat';
-import { tocarPlim } from './som';
+import { tocarChamada, tocarPlim } from './som';
+import { tremerTela } from '../tremer';
 import { foraDaTela, mostrarAvisoTela } from '../aviso-tela';
 import type { ConversaChat, MensagemChat, PessoaChat } from './tipos';
 
@@ -17,6 +18,8 @@ interface ChatCtx {
   canalAberto: number | null;
   abrirCanal: (id: number | null) => void;
   recarregar: () => Promise<void>;
+  /** Busca de novo nomes, ramais e fotos dos colegas */
+  recarregarPessoas: () => Promise<void>;
   ouvir: (cb: Ouvinte) => () => void;
   nomeConversa: (c: ConversaChat) => string;
   atualizarConversa: (id: number, dados: Partial<ConversaChat>) => void;
@@ -50,6 +53,16 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const pessoasEm = useRef(0);
+  const recarregarPessoas = useCallback(async () => {
+    pessoasEm.current = Date.now();
+    try {
+      setPessoas(new Map((await chatApi.pessoas()).map((p) => [p.id, p])));
+    } catch {
+      /* sem conexão: fica com a lista que já tinha */
+    }
+  }, []);
+
   const nomeConversa = useCallback(
     (c: ConversaChat) => (c.tipo === 'direto' ? pessoasRef.current.get(c.outro_usuario_id ?? '')?.nome ?? 'Conversa direta' : c.tipo === 'grupo' ? c.nome : `#${c.nome}`),
     [],
@@ -58,7 +71,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!usuario) return;
     recarregar();
-    chatApi.pessoas().then((ps) => setPessoas(new Map(ps.map((p) => [p.id, p])))).catch(() => {});
+    recarregarPessoas();
     const pararPresenca = chatApi.presenca(usuario.id, setOnline);
     const pararMensagens = chatApi.aoReceber((m, tipo) => {
       ouvintes.current.forEach((f) => f(m, tipo));
@@ -78,19 +91,24 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
       if (aberta && !minha) chatApi.marcarLido(m.canal_id);
       if (!minha && !conv?.silenciado) {
         // som a cada mensagem nova (também com a conversa aberta)
-        tocarPlim();
+        if (m.chamada) { tocarChamada(); tremerTela(); } else tocarPlim();
         const autor = pessoasRef.current.get(m.autor_id ?? '')?.nome.split(' ')[0] ?? 'Alguém';
         const onde = conv && conv.tipo !== 'direto' ? ` em ${conv.tipo === 'grupo' ? conv.nome : `#${conv.nome}`}` : '';
-        const resumo = m.texto ? m.texto.slice(0, 120) : 'Enviou um anexo';
+        const resumo = m.chamada ? '🔔 Está chamando a sua atenção!' : m.texto ? m.texto.slice(0, 120) : 'Enviou um anexo';
         if (!aberta && abertoRef.current !== m.canal_id) aviso(`${autor}${onde}: ${resumo.slice(0, 60)}`);
         // ELO minimizado, em outra aba ou atrás de outro programa: aviso do sistema
         if (foraDaTela()) mostrarAvisoTela(`${autor}${onde}`, resumo, `/chat/${m.canal_id}`, `chat-${m.canal_id}`);
       }
     });
-    const aoVoltar = () => { if (document.visibilityState === 'visible') recarregar(); };
+    const aoVoltar = () => {
+      if (document.visibilityState !== 'visible') return;
+      recarregar();
+      // colegas podem ter trocado de foto (e o endereço das fotos vence em 24 h)
+      if (Date.now() - pessoasEm.current > 10 * 60_000) recarregarPessoas();
+    };
     document.addEventListener('visibilitychange', aoVoltar);
     return () => { pararPresenca(); pararMensagens(); document.removeEventListener('visibilitychange', aoVoltar); };
-  }, [usuario, recarregar, aviso]);
+  }, [usuario, recarregar, recarregarPessoas, aviso]);
 
   const totalNaoLidas = useMemo(() => (conversas ?? []).filter((c) => !c.silenciado).reduce((t, c) => t + c.nao_lidas, 0), [conversas]);
 
@@ -117,7 +135,7 @@ export function ProvedorChat({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ conversas, erro, pessoas, online, totalNaoLidas, canalAberto, abrirCanal, recarregar, ouvir, nomeConversa, atualizarConversa }}>
+    <Ctx.Provider value={{ conversas, erro, pessoas, online, totalNaoLidas, canalAberto, abrirCanal, recarregar, recarregarPessoas, ouvir, nomeConversa, atualizarConversa }}>
       {children}
     </Ctx.Provider>
   );

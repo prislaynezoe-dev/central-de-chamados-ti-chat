@@ -1,8 +1,10 @@
 import type { Api } from './api';
 import { ARTIGOS, CATEGORIAS, CHAMADOS_EXEMPLO, RESPOSTAS_PRONTAS, SETORES, USUARIOS } from './demo-dados';
 import { PESSOA_EXCLUIDA } from './types';
+import { apagarArquivoDemo, guardarArquivoDemo, lerArquivoDemo, limparArquivosDemo } from './demo-arquivos';
+import { tipoMaterial, validarMaterial } from './materiais';
 import { EXPEDIENTE_PADRAO, minutosUteisEntre, somarMinutosUteis } from './expediente';
-import type { Artigo, Categoria, Chamado, Comentario, Evento, Expediente, Feriado, Prioridade, RespostaPronta, Status, Urgencia, Usuario } from './types';
+import type { Artigo, Categoria, Chamado, Comentario, Evento, Expediente, Feriado, Material, Prioridade, RespostaPronta, Status, Urgencia, Usuario } from './types';
 
 /* MODO DEMONSTRAÇÃO: imita o banco (inclusive as regras de negócio e de acesso)
    guardando tudo no navegador. Ótimo para conhecer o sistema sem configurar nada. */
@@ -20,6 +22,8 @@ interface Banco {
   usuarios: Usuario[]; chamados: ChamadoBruto[]; comentarios: ComentarioBruto[]; eventos: EventoBruto[]; seq: Record<string, number>; ids: number;
   /** v17: base de conhecimento editável (bancos antigos do navegador não têm; ver carregar()) */
   artigos?: Artigo[]; respostas?: RespostaPronta[];
+  /** v21 */
+  materiais?: Material[];
 }
 
 const CHAVE = 'central-chamados-demo-v1';
@@ -185,6 +189,7 @@ export function resetarDemo() {
   localStorage.removeItem(CHAVE_PRAZOS);
   localStorage.removeItem('central-chamados-chat-v1');
   localStorage.removeItem('central-chamados-chat-v2');
+  limparArquivosDemo().catch(() => {});
 }
 
 export function criarApiDemo(): Api {
@@ -415,6 +420,53 @@ export function criarApiDemo(): Api {
       const b = carregar();
       const r = b.respostas!.find((x) => x.id === id);
       if (r && ehTI(eu())) { r.usos += 1; salvar(b); }
+    },
+
+    // ---- Materiais ----
+    async materiais() {
+      await espera(150);
+      const u = eu();
+      const gestor = ehTI(u) || !!u.gestor || SETORES.find((s) => s.id === u.setor_id)?.nome === 'Diretoria';
+      return (carregar().materiais ?? []).filter((m) => ehTI(u) || (m.publicado && (m.publico === 'todos' || gestor)))
+        .sort((a, b) => b.atualizado_em.localeCompare(a.atualizado_em));
+    },
+    async salvarMaterial({ id, ...d }, arquivo) {
+      await espera(200);
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode enviar materiais.');
+      const problema = arquivo ? validarMaterial(arquivo) : id ? null : 'Escolha o arquivo do material.';
+      if (problema) throw new Error(problema);
+      const novo = arquivo ? { arquivo_path: `${Date.now()}-${arquivo.name}`, arquivo_nome: arquivo.name, arquivo_tipo: tipoMaterial(arquivo)!, arquivo_tamanho: arquivo.size } : null;
+      if (arquivo) await guardarArquivoDemo(novo!.arquivo_path, arquivo);
+      const b = carregar();
+      b.materiais ??= [];
+      const agora = new Date().toISOString();
+      const m = b.materiais.find((x) => x.id === id);
+      if (m) {
+        if (novo) await apagarArquivoDemo(m.arquivo_path);
+        Object.assign(m, d, novo, { atualizado_em: agora });
+      } else b.materiais.push({ ...d, ...novo!, id: b.ids++, atualizado_em: agora });
+      salvar(b);
+    },
+    async excluirMaterial(m) {
+      if (!ehTI(eu())) throw new Error('Só a equipe de T.I. pode excluir materiais.');
+      const b = carregar();
+      b.materiais = (b.materiais ?? []).filter((x) => x.id !== m.id);
+      salvar(b);
+      await apagarArquivoDemo(m.arquivo_path);
+    },
+    async arquivoMaterial(m) {
+      const f = await lerArquivoDemo(m.arquivo_path);
+      if (!f) throw new Error('Não conseguimos abrir este material. Atualize a página e tente de novo.');
+      return f;
+    },
+    async urlVideo(m) {
+      return URL.createObjectURL(await this.arquivoMaterial(m));
+    },
+    async definirFoto(foto) {
+      const valor = foto instanceof Blob ? await lerArquivo(new File([foto], 'foto.jpg', { type: foto.type })) : foto;
+      const b = carregar();
+      b.usuarios.find((x) => x.id === eu().id)!.foto = valor;
+      salvar(b);
     },
 
     async expediente() { return prazos().expediente; },

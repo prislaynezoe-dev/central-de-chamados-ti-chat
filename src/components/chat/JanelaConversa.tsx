@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowLeft, Bell, BellOff, CornerUpLeft, Info, Paperclip, SendHorizontal, Settings, StickyNote, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Bell, BellOff, Check, CornerUpLeft, Info, Paperclip, SendHorizontal, Pencil, Settings, StickyNote, Vibrate, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { chatApi } from '../../lib/chat/api-chat';
 import { useChat } from '../../lib/chat/contexto';
-import { podeApagar, validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
+import { tocarChamada } from '../../lib/chat/som';
+import { tremerTela } from '../../lib/tremer';
+import { INTERVALO_CHAMADA_MS, podeEditar, validarAnexo, type MensagemChat } from '../../lib/chat/tipos';
 import { BarraGravando, BotaoMicrofone, gravacaoSuportada, useGravador } from './Audio';
 import { BotaoEmoji, SeletorEmoji } from './Emojis';
 import { ACEITA_ANEXO } from '../../lib/anexos';
@@ -35,6 +37,10 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
   const irProFim = useRef(true);
   const aviso = useAviso();
   const [respondendo, setRespondendo] = useState<MensagemChat | null>(null);
+  const [editando, setEditando] = useState<MensagemChat | null>(null);
+  const rascunho = useRef(''); // o que estava escrito antes de começar a editar
+  const [chamadaEm, setChamadaEm] = useState(0);
+  const [chamando, setChamando] = useState(false);
   const [destaque, setDestaque] = useState<number | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const [busca, setBusca] = useSearchParams();
@@ -44,7 +50,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
   const avisoErro = useCallback((msg: string) => aviso(msg, 'erro'), [aviso]);
   const gravador = useGravador(avisoErro);
 
-  // a lixeira some sozinha quando passam os 5 minutos
+  // o lápis some sozinho quando passam os 5 minutos
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 15_000); return () => clearInterval(t); }, []);
 
   // vindo do alarme (?nota=…): abre as notas
@@ -69,7 +75,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     }
   }, [canalId]);
 
-  useEffect(() => { carregar(); setTexto(''); setAnexo(null); setRespondendo(null); setNotasAbertas(false); setEmojisAbertos(false); }, [carregar]);
+  useEffect(() => { carregar(); setTexto(''); setAnexo(null); setRespondendo(null); setEditando(null); setNotasAbertas(false); setEmojisAbertos(false); }, [carregar]);
   // trocou de conversa no meio da gravação: descarta
   const pararGravacao = gravador.parar;
   useEffect(() => () => { pararGravacao(true); }, [canalId, pararGravacao]);
@@ -128,7 +134,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
   }
 
   function escolherAnexo(f: File | null | undefined) {
-    if (!f) return;
+    if (!f || editando) return;
     const problema = validarAnexo(f);
     if (problema) return aviso(problema, 'erro');
     setAnexo(f);
@@ -137,6 +143,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
   async function enviar(e?: FormEvent, audio?: File) {
     e?.preventDefault();
+    if (editando) return salvarEdicao();
     if ((!texto.trim() && !anexo && !audio) || enviando) return;
     setEnviando(true);
     try {
@@ -182,10 +189,77 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar(); }
+    if (e.key === 'Escape' && editando) { e.preventDefault(); cancelarEdicao(); return; }
     if (e.key === 'Escape' && respondendo) { e.preventDefault(); setRespondendo(null); }
   }
 
+  /** Troca o texto do campo e ajusta a altura dele */
+  function porTexto(t: string) {
+    setTexto(t);
+    requestAnimationFrame(() => {
+      const el = campo.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+      el.focus();
+      el.setSelectionRange(t.length, t.length);
+    });
+  }
+
+  function editar(m: MensagemChat) {
+    if (!podeEditar(m, usuario?.id)) return aviso('Passaram mais de 5 minutos: esta mensagem não pode mais ser editada.', 'erro');
+    if (!editando) rascunho.current = texto;
+    setRespondendo(null);
+    setEmojisAbertos(false);
+    setEditando(m);
+    porTexto(m.texto);
+  }
+
+  function cancelarEdicao() {
+    setEditando(null);
+    porTexto(rascunho.current);
+    rascunho.current = '';
+  }
+
+  async function salvarEdicao() {
+    if (!editando || enviando) return;
+    const novo = texto.trim();
+    if (!novo && !editando.anexo_path) return;
+    if (novo === editando.texto) return cancelarEdicao();
+    setEnviando(true);
+    try {
+      await chatApi.editar(editando.id, novo);
+      setMsgs((ms) => ms?.map((x) => (x.id === editando.id ? { ...x, texto: novo, editada: true } : x)) ?? ms);
+      cancelarEdicao();
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  /** Treme a tela da outra pessoa (e a sua, para você ver que foi) */
+  async function chamarAtencao() {
+    if (chamando) return;
+    if (Date.now() - chamadaEm < INTERVALO_CHAMADA_MS) return aviso('Você acabou de chamar a atenção. Espere 30 segundos para chamar de novo.', 'erro');
+    setChamando(true);
+    try {
+      const m = await chatApi.chamarAtencao(canalId);
+      setChamadaEm(Date.now());
+      irProFim.current = true;
+      setMsgs((ms) => (ms && !ms.some((x) => x.id === m.id) ? [...ms, m] : ms));
+      atualizarConversa(canalId, { ultima_texto: m.texto, ultima_autor_id: m.autor_id, ultima_anexo: false, ultima_em: m.criada_em, nao_lidas: 0 });
+      tocarChamada();
+      tremerTela();
+    } catch (e) {
+      aviso(textoErro(e), 'erro');
+    } finally {
+      setChamando(false);
+    }
+  }
+
   function responder(m: MensagemChat) {
+    if (editando) cancelarEdicao();
     setRespondendo(m);
     campo.current?.focus();
   }
@@ -197,18 +271,6 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setDestaque(id);
     setTimeout(() => setDestaque((d) => (d === id ? null : d)), 1800);
-  }
-
-  async function remover(m: MensagemChat) {
-    if (!podeApagar(m, usuario?.id)) return aviso('Passaram mais de 5 minutos: esta mensagem ficou permanente.', 'erro');
-    if (!window.confirm('Apagar esta mensagem para todos?')) return;
-    try {
-      await chatApi.remover(m.id);
-      setMsgs((ms) => ms?.map((x) => (x.id === m.id ? { ...x, removida: true, texto: '', anexo_path: null } : x)) ?? ms);
-      aviso('Mensagem apagada.');
-    } catch (e) {
-      aviso(textoErro(e), 'erro');
-    }
   }
 
   async function alternarSilencio() {
@@ -260,6 +322,18 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
             title="Editar"
           >
             <Settings className="h-5 w-5" aria-hidden />
+          </button>
+        )}
+        {conversa.tipo === 'direto' && conversa.pode_postar && (
+          <button
+            className="flex h-10 items-center gap-1.5 rounded-xl px-2.5 font-semibold texto-suave hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
+            onClick={chamarAtencao}
+            disabled={chamando}
+            aria-label={`Chamar a atenção de ${outro?.nome ?? 'quem está na conversa'}: a tela da pessoa treme`}
+            title="Chamar a atenção (treme a tela da outra pessoa)"
+          >
+            <Vibrate className="h-5 w-5" aria-hidden />
+            <span className="hidden text-[14px] lg:inline">Chamar atenção</span>
           </button>
         )}
         {conversa.tipo === 'direto' && (
@@ -319,7 +393,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                 {msgs.map((m, i) => {
                   const ant = msgs[i - 1];
                   const novoDia = !ant || new Date(ant.criada_em).toDateString() !== new Date(m.criada_em).toDateString();
-                  const agrupada = !novoDia && ant && ant.autor_id === m.autor_id && new Date(m.criada_em).getTime() - new Date(ant.criada_em).getTime() < 5 * 60_000;
+                  const agrupada = !novoDia && ant && !ant.chamada && ant.autor_id === m.autor_id && new Date(m.criada_em).getTime() - new Date(ant.criada_em).getTime() < 5 * 60_000;
                   const minha = m.autor_id === usuario?.id;
                   const autor = pessoas.get(m.autor_id ?? '');
                   const primeiraNaoLida = !minha && conversa && ant && ant.criada_em <= conversa.ultima_leitura && m.criada_em > conversa.ultima_leitura;
@@ -335,6 +409,15 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                           <span className="h-px flex-1 bg-brand-600/40" /> Novas mensagens <span className="h-px flex-1 bg-brand-600/40" />
                         </li>
                       )}
+                      {m.chamada ? (
+                        <li id={`msg-${m.id}`} className="my-3 flex animate-surgir justify-center">
+                          <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3.5 py-1.5 text-[14px] font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                            <Vibrate className="h-4 w-4 shrink-0" aria-hidden />
+                            {minha ? `Você chamou a atenção de ${outro?.nome.split(' ')[0] ?? 'quem está na conversa'}` : `${autor?.nome.split(' ')[0] ?? 'Ex-colaborador'} chamou a sua atenção`}
+                            <time className="text-[12px] opacity-80" dateTime={m.criada_em}>{horaCurta(m.criada_em)}</time>
+                          </span>
+                        </li>
+                      ) : (
                       <li id={`msg-${m.id}`} className={`group flex animate-surgir gap-2 rounded-xl transition-colors ${destaque === m.id ? 'bg-amber-100/70 dark:bg-amber-500/20' : ''} ${minha ? 'justify-end' : ''} ${agrupada ? 'mt-0.5' : 'mt-3'}`}>
                         {!minha && (
                           <span className="w-8 shrink-0">{!agrupada && <Avatar id={m.autor_id ?? '?'} nome={autor?.nome ?? '?'} tamanho="sm" />}</span>
@@ -362,6 +445,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                               </>
                             )}
                             <p className={`mt-0.5 text-right text-[11px] ${minha && !m.removida ? 'text-white/80' : 'texto-suave'}`}>
+                              {m.editada && !m.removida && <span title="O texto foi alterado depois de enviado">editada · </span>}
                               <time dateTime={m.criada_em}>{horaCurta(m.criada_em)}</time>
                             </p>
                           </div>
@@ -377,20 +461,21 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
                                   <CornerUpLeft className="h-4 w-4" aria-hidden />
                                 </button>
                               )}
-                              {podeApagar(m, usuario?.id, agora) && (
+                              {conversa.pode_postar && podeEditar(m, usuario?.id, agora) && (
                                 <button
-                                  onClick={() => remover(m)}
+                                  onClick={() => editar(m)}
                                   className="flex h-8 w-8 items-center justify-center rounded-lg texto-suave hover:bg-slate-200 dark:hover:bg-slate-700"
-                                  aria-label="Apagar mensagem (só nos primeiros 5 minutos)"
-                                  title="Apagar (só nos primeiros 5 minutos)"
+                                  aria-label="Editar mensagem (só nos primeiros 5 minutos)"
+                                  title="Editar (só nos primeiros 5 minutos)"
                                 >
-                                  <Trash2 className="h-4 w-4" aria-hidden />
+                                  <Pencil className="h-4 w-4" aria-hidden />
                                 </button>
                               )}
                             </span>
                           )}
                         </div>
                       </li>
+                      )}
                     </Fragment>
                   );
                 })}
@@ -410,6 +495,18 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
 
       {conversa.pode_postar ? (
         <form onSubmit={enviar} className="border-t border-slate-200 bg-white px-3 pb-2 pt-3 dark:border-slate-700 dark:bg-slate-900 md:px-5">
+          {editando && (
+            <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-[14px] dark:bg-amber-900/30">
+              <Pencil className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-200" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-amber-900 dark:text-amber-100">Editando a mensagem</span>
+                <span className="line-clamp-2 block texto-suave">{resumoMensagem(editando)}</span>
+              </span>
+              <button type="button" className="rounded-lg p-1 hover:bg-amber-100 dark:hover:bg-slate-700" onClick={cancelarEdicao} aria-label="Cancelar edição" title="Cancelar (Esc)">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          )}
           {respondendo && (
             <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-brand-600 bg-slate-100 px-3 py-2 text-[14px] dark:border-brand-300 dark:bg-slate-800">
               <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-brand-700 dark:text-brand-300" aria-hidden />
@@ -436,11 +533,11 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
             {gravador.estado === 'gravando' ? (
               <BarraGravando segundos={gravador.segundos} enviando={enviando} aoCancelar={() => gravador.parar(true)} aoEnviar={enviarAudio} />
             ) : (<>
-            <input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept={ACEITA_ANEXO} onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
+            {!editando && <><input type="file" id={`anexo-chat-${canalId}`} className="sr-only" accept={ACEITA_ANEXO} onChange={(e) => { escolherAnexo(e.target.files?.[0]); e.target.value = ''; }} />
             <label htmlFor={`anexo-chat-${canalId}`} className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl texto-suave hover:bg-slate-100 dark:hover:bg-slate-800" title="Anexar imagem, PDF ou planilha Excel (até 10 MB)">
               <Paperclip className="h-5 w-5" aria-hidden />
               <span className="sr-only">Anexar imagem, PDF ou planilha</span>
-            </label>
+            </label></>}
             <label htmlFor="campo-mensagem" className="sr-only">Escrever mensagem</label>
             <textarea
               id="campo-mensagem"
@@ -458,11 +555,11 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
               className="campo max-h-40 min-h-[48px] flex-1 resize-none rounded-2xl py-3"
             />
             <BotaoEmoji aberto={emojisAbertos} aoClicar={() => setEmojisAbertos((a) => !a)} />
-            {podeGravar && !texto.trim() && !anexo && !enviando ? (
+            {podeGravar && !editando && !texto.trim() && !anexo && !enviando ? (
               <BotaoMicrofone pedindo={gravador.estado === 'pedindo'} aoClicar={() => { setEmojisAbertos(false); gravador.iniciar(); }} />
             ) : (
-              <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !anexo)} aria-label="Enviar mensagem">
-                {enviando ? <Girando /> : <SendHorizontal className="h-5 w-5" aria-hidden />}
+              <button type="submit" className="btn-primario h-12 w-12 shrink-0 rounded-xl p-0" disabled={enviando || (!texto.trim() && !(editando ? editando.anexo_path : anexo))} aria-label={editando ? 'Salvar edição' : 'Enviar mensagem'} title={editando ? 'Salvar edição' : undefined}>
+                {enviando ? <Girando /> : editando ? <Check className="h-5 w-5" aria-hidden /> : <SendHorizontal className="h-5 w-5" aria-hidden />}
               </button>
             )}
             </>)}
@@ -471,6 +568,7 @@ export function JanelaConversa({ canalId, aoVoltar }: { canalId: number; aoVolta
             <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {gravador.estado === 'gravando'
               ? 'O áudio só é enviado quando você aperta Enviar. A lixeira descarta a gravação.'
+              : editando ? 'Enter salva a edição; Esc cancela. Dá para editar até 5 minutos depois do envio.'
               : `Evite enviar documentos de clientes por aqui. Enter envia; Shift+Enter pula linha.${podeGravar ? ' O microfone grava um áudio.' : ''}`}
           </p>
         </form>

@@ -4,6 +4,7 @@ import type { Api } from './api';
 import { PESSOA_EXCLUIDA } from './types';
 import { hhmm } from './expediente';
 import { tipoDoArquivo, validarArquivo } from './anexos';
+import { tipoMaterial, validarMaterial } from './materiais';
 import type { Chamado, Comentario, Evento, Expediente, Usuario } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -53,7 +54,7 @@ export function erroAmigavel(e: { message?: string } | null): never {
   if (/Email not confirmed/i.test(m)) throw new Error('Falta confirmar seu e-mail. Veja a mensagem que enviamos para sua caixa de entrada.');
   if (/Failed to fetch|NetworkError/i.test(m)) throw new Error('Parece que você está sem internet. Confira a conexão e tente de novo.');
   if (/payload too large|exceeded the maximum/i.test(m)) throw new Error('O arquivo é grande demais. Envie uma imagem ou PDF de até 10 MB.');
-  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar no Supabase o arquivo de atualização mais recente (supabase/ATUALIZAR-V19.sql).');
+  if (/Could not find the function|does not exist|schema cache/i.test(m)) throw new Error('Esta parte ainda não foi ativada no banco. Peça à T.I. para rodar no Supabase o arquivo de atualização mais recente (supabase/ATUALIZAR-V21.sql).');
   if (/mime type/i.test(m)) throw new Error('Esse tipo de arquivo não é aceito. Envie uma imagem (print/foto), PDF ou planilha Excel.');
   throw new Error(m || 'Algo deu errado. Tente de novo em instantes.');
 }
@@ -163,11 +164,14 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
     },
 
     async excluirUsuario(email) {
+      const { data: alvo } = await sb.from('profiles').select('foto').eq('email', email).maybeSingle();
       const { error } = await sb.rpc('excluir_usuario', { p_email: email });
       if (error) {
         if (/excluir_usuario/.test(error.message) && /(find|encontr|schema cache)/i.test(error.message)) throw new Error('Falta instalar o comando de exclusão: rode o arquivo supabase/EXCLUIR-USUARIO.sql no SQL Editor do Supabase.');
         erroAmigavel(error);
       }
+      // a foto de quem foi excluído também sai
+      if (alvo?.foto?.startsWith('foto:')) await sb.storage.from('perfis').remove([alvo.foto.slice(5)]);
     },
 
     async meusChamados() {
@@ -278,6 +282,69 @@ export function criarApiSupabase(sb: SupabaseClient): Api {
     },
     async respostaProntaUsada(id) {
       await sb.rpc('resposta_pronta_usada', { p_resposta: id });
+    },
+
+    // ---- Materiais (o banco e o Storage garantem quem vê e quem envia) ----
+    async materiais() {
+      const { data, error } = await sb.from('materiais').select('*').order('atualizado_em', { ascending: false });
+      if (error) erroAmigavel(error);
+      return data;
+    },
+    async salvarMaterial({ id, ...d }, arquivo) {
+      const campos: Record<string, unknown> = { titulo: d.titulo.trim(), descricao: d.descricao.trim(), publico: d.publico, publicado: d.publicado };
+      let novoPath: string | null = null;
+      let antigo: string | null = null;
+      if (arquivo) {
+        const problema = validarMaterial(arquivo);
+        if (problema) throw new Error(problema);
+        const tipo = tipoMaterial(arquivo)!;
+        novoPath = `${Date.now()}-${arquivo.name.normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80)}`;
+        const { error } = await sb.storage.from('materiais').upload(novoPath, arquivo, { contentType: tipo });
+        if (error) {
+          if (/exceeded the maximum|too large/i.test(error.message)) throw new Error('O arquivo é maior do que o Supabase aceita (50 MB no plano gratuito).');
+          erroAmigavel(error);
+        }
+        Object.assign(campos, { arquivo_path: novoPath, arquivo_nome: arquivo.name.slice(-200), arquivo_tipo: tipo, arquivo_tamanho: arquivo.size });
+        if (id) antigo = (await sb.from('materiais').select('arquivo_path').eq('id', id).maybeSingle()).data?.arquivo_path ?? null;
+      } else if (!id) {
+        throw new Error('Escolha o arquivo do material.');
+      }
+      const { error } = await (id ? sb.from('materiais').update(campos).eq('id', id) : sb.from('materiais').insert(campos)).select('id').single();
+      if (error) {
+        if (novoPath) await sb.storage.from('materiais').remove([novoPath]); // não deixa arquivo solto
+        erroAmigavel(error);
+      }
+      if (antigo) await sb.storage.from('materiais').remove([antigo]);
+    },
+    async excluirMaterial(m) {
+      const { error } = await sb.from('materiais').delete().eq('id', m.id);
+      if (error) erroAmigavel(error);
+      await sb.storage.from('materiais').remove([m.arquivo_path]);
+    },
+    async arquivoMaterial(m) {
+      const { data, error } = await sb.storage.from('materiais').download(m.arquivo_path);
+      if (error || !data) throw new Error('Não conseguimos abrir este material. Atualize a página e tente de novo.');
+      return data;
+    },
+    async urlVideo(m) {
+      const { data } = await sb.storage.from('materiais').createSignedUrl(m.arquivo_path, 3 * 60 * 60);
+      if (!data?.signedUrl) throw new Error('Não conseguimos abrir este vídeo. Atualize a página e tente de novo.');
+      return data.signedUrl;
+    },
+
+    async definirFoto(foto) {
+      const id = await uid();
+      const { data: antes } = await sb.from('profiles').select('foto').eq('id', id).single();
+      let valor = foto as string | null;
+      if (foto instanceof Blob) {
+        const path = `${id}/${Date.now()}.jpg`;
+        const { error } = await sb.storage.from('perfis').upload(path, foto, { contentType: 'image/jpeg' });
+        if (error) erroAmigavel(error);
+        valor = `foto:${path}`;
+      }
+      const { error } = await sb.rpc('definir_foto', { p_foto: valor });
+      if (error) erroAmigavel(error);
+      if (antes?.foto?.startsWith('foto:')) await sb.storage.from('perfis').remove([antes.foto.slice(5)]);
     },
 
     async expediente() {

@@ -1,5 +1,5 @@
 import type {
-  AlteracaoChamado, Artigo, Categoria, Chamado, DetalheChamado, Expediente, Feriado, NovaRespostaPronta, NovoArtigo, NovoChamado, Notificacao, RespostaPronta, Setor, Usuario,
+  AlteracaoChamado, Artigo, Categoria, Chamado, DetalheChamado, Expediente, Feriado, Material, NovaRespostaPronta, NovoArtigo, NovoMaterial, NovoChamado, Notificacao, RespostaPronta, Setor, Usuario,
 } from './types';
 
 /** Tudo o que as telas precisam do "back-end". Há duas implementações:
@@ -47,6 +47,20 @@ export interface Api {
   salvarRespostaPronta(r: NovaRespostaPronta): Promise<RespostaPronta>;
   excluirRespostaPronta(id: number): Promise<void>;
   respostaProntaUsada(id: number): Promise<void>;
+
+  // ---- Materiais (manuais, apresentações e vídeos) ----
+  /** Os que a pessoa pode ver. A T.I. recebe também os rascunhos */
+  materiais(): Promise<Material[]>;
+  /** Só T.I. Arquivo obrigatório no material novo; ao editar, só se for trocar */
+  salvarMaterial(dados: NovoMaterial, arquivo?: File | null): Promise<void>;
+  excluirMaterial(m: Material): Promise<void>;
+  /** Conteúdo para mostrar na tela (PDF e imagem) */
+  arquivoMaterial(m: Material): Promise<Blob>;
+  /** Endereço temporário para tocar o vídeo sem baixar tudo antes */
+  urlVideo(m: Material): Promise<string>;
+
+  /** Minha foto: arquivo de imagem já recortado, 'avatar:<nome>' ou null (volta para as iniciais) */
+  definirFoto(foto: Blob | string | null): Promise<void>;
 
   /** Prazos (SLA): horário comercial, feriados e horas por categoria. Só T.I. altera. */
   expediente(): Promise<Expediente>;

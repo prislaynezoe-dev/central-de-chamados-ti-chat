@@ -29,6 +29,8 @@ export interface Usuario {
   gestor?: boolean;
   /** true = entrou com senha provisória e precisa criar a dela */
   trocar_senha?: boolean;
+  /** 'avatar:<nome>', 'foto:<caminho>' ou null = iniciais */
+  foto?: string | null;
 }
 
 /** Aviso do sino (cada nova etapa de um chamado) */
@@ -125,6 +127,24 @@ export interface RespostaPronta {
 }
 
 export type NovaRespostaPronta = Omit<RespostaPronta, 'id' | 'usos' | 'atualizado_em'> & { id?: number };
+
+/** Manual, apresentação ou vídeo da área Conhecimento. A T.I. envia; os outros só veem na tela. */
+export interface Material {
+  id: number;
+  titulo: string;
+  descricao: string;
+  arquivo_path: string;
+  arquivo_nome: string;
+  arquivo_tipo: string;
+  arquivo_tamanho: number;
+  /** quem vê: todos, ou só Diretoria e gestores (a T.I. sempre vê) */
+  publico: 'todos' | 'gestores';
+  /** false = rascunho: só a T.I. vê */
+  publicado: boolean;
+  atualizado_em: string;
+}
+
+export type NovoMaterial = Pick<Material, 'titulo' | 'descricao' | 'publico' | 'publicado'> & { id?: number };
 
 export interface DetalheChamado {
   chamado: Chamado;
